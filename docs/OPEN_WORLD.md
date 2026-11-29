@@ -474,6 +474,31 @@ same five minutes ended with 49-52 in the player's tile and 82 in all. A
 neighbouring tile's own people are not made again while it stays in: one
 went from 11 to 2 as they walked on or were taken, the others held 13-17.
 
+**The pedestrians' map** (`open_world.gd`, `_ped_build`; the server's, who
+walks the people). People out for a walk go by a second navigation map
+(`main.ped_map`) with every tile's same mesh in two regions: the polygons
+over the carriageway (a ray down: asphalt, markings, a zebra) cost twelve
+times their length (`PED_ROAD_COST`), the others their length. The baked
+mesh does not follow the kerb, so a polygon that lies over both - one in
+eight - is cut into triangles round its middle and each sorted by its own.
+A link at plain cost lies over every zebra crossing, from pavement to
+pavement, and one at three times its length (`PED_CORNER_COST`) across
+every arm of a junction of three streets or more, 7 m in from its middle
+where no zebra is within 12 m: OpenStreetMap marks few zebras, and people
+cross at corners. The tiles' edges are linked as in the world's map. All
+of it a few polygons a frame after the tile's own navigation (0.5-1.8 s
+for a 250 m tile, 10-13 s for a whole map of 22,000 polygons); until then,
+and for officers, dogs and anyone running from a robot or honked off the
+street, the agent walks by the world's map (`civilian.gd`, `_use_map`). A
+goal for a stroll is not taken on the carriageway.
+Measured on the Centro map, 29 walks of up to 60 m between pavement points:
+by the world's map 462 m of 2,027 m on the carriageway, in stretches of up
+to 58 m (nine over 20 m - along the street); by the pedestrians' 364 m of
+2,298 m, all but two stretches 20 m or less - crossings. In a round on the
+Gasômetro, of the people walking 27 % were on the carriageway before and
+9-13 % after (120 s, about 370 readings each). Robots are not touched: the
+world's map is as it was.
+
 **Street furniture and landmarks**: the test tile has 850 pieces of street
 furniture and nine landmarks and shops - the Mercado Público, the Paço
 Municipal, the Chalé da Praça XV, the Talavera fountain. With them the tile

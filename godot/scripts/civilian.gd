@@ -569,6 +569,23 @@ func _physics_process(delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, atan2(-move.x, -move.z), min(1.0, delta * 8.0))
 
 
+## Out for a walk, a person goes by the pedestrians' map (main.ped_map: the
+## carriageway dear, the zebras cheap) and so keeps to the pavements and
+## crosses at the zebras; running from a robot, or where that map is not
+## there yet, by the world's - straight across. Officers and dogs always by
+## the world's.
+func _use_map(calm: bool) -> bool:
+	var m := RID()
+	if calm and not dog and not police:
+		m = get_tree().current_scene.ped_for(global_position)
+	var ped := m.is_valid()
+	if not ped:
+		m = get_world_3d().navigation_map
+	if agent.get_navigation_map() != m:
+		agent.set_navigation_map(m)
+	return ped
+
+
 ## Walking (not fleeing) across a street: go over the nearest zebra crossing
 ## instead of straight through the traffic. _route holds the remaining
 ## waypoints (near kerb, far kerb) before the real goal.
@@ -639,6 +656,7 @@ func _pick_goal(radius: float, from := Vector3.INF, away := Vector3.ZERO) -> voi
 			_ask_cd = randf_range(0.05, 0.2)     # fleeing: asks again very soon
 		return
 	var map := get_world_3d().navigation_map
+	var ped := _use_map(state == State.WANDER and away == Vector3.ZERO)
 	var base := global_position if from == Vector3.INF else from
 	var crowd: Array = get_tree().current_scene.promenades     # the map's and the tiles'
 	# a goal is taken when the agent's own path reaches it: one path search per
@@ -652,7 +670,8 @@ func _pick_goal(radius: float, from := Vector3.INF, away := Vector3.ZERO) -> voi
 				var cp := NavigationServer3D.map_get_closest_point(map, c)
 				if _reaches(cp):
 					_pause = randf_range(1.0, 5.0)
-					_via_crossing(cp)
+					if not ped:
+						_via_crossing(cp)
 					return
 				break                          # one path search for a promenade, then a plain stroll
 	for attempt in PICK_TRIES:
@@ -662,9 +681,11 @@ func _pick_goal(radius: float, from := Vector3.INF, away := Vector3.ZERO) -> voi
 		var pos := NavigationServer3D.map_get_closest_point(map, base + dir * randf_range(radius * 0.5, radius))
 		if not get_tree().current_scene.in_world(pos, 10.0) or pos.distance_to(global_position) < radius * 0.3:
 			continue    # off the map, or snapped back next to us (a wall in the way)
+		if ped and get_tree().current_scene.on_carriageway(pos):
+			continue    # nobody strolls to the middle of a street
 		if _reaches(pos):
 			_pause = randf_range(1.0, 5.0)
-			if away == Vector3.ZERO:
+			if away == Vector3.ZERO and not ped:
 				_via_crossing(pos)
 			return
 	# nothing reachable this time: keep the goal it had and wait a little
@@ -706,6 +727,7 @@ func _nearest_threat() -> Vector3:
 func _flee_from(threat: Vector3) -> void:
 	_threat = threat
 	_route = []                              # running for it: straight across
+	_use_map(false)
 	var away := global_position - threat
 	away.y = 0
 	if state != State.FLEE or _calm < CALM_SECONDS - 1.5:
@@ -724,8 +746,18 @@ func board(bus: Node3D) -> void:
 func step_aside(dir: Vector3) -> void:
 	if health <= 0 or vendor or state == State.FLEE:
 		return
-	var want := global_position + dir.normalized() * 5.0
-	_goal = NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, want)
+	# the first spot to that side that is off the carriageway, else to the other
+	var main := get_tree().current_scene
+	var side := dir.normalized()
+	_goal = Vector3.INF
+	for off: float in [5.0, 8.0, -5.0, -8.0, 12.0]:
+		var spot := NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, global_position + side * off)
+		if _goal == Vector3.INF:
+			_goal = spot                         # no pavement near: as before, 5 m aside
+		if not main.on_carriageway(spot):
+			_goal = spot
+			break
+	_use_map(false)                              # the short way off the street
 	agent.target_position = _goal
 	_pause = 0.0
 	_detour_left = 0.0

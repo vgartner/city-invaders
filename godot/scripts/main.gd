@@ -4996,6 +4996,35 @@ func area_node(p: Vector3) -> Node:
 	return n if n != null else self
 
 
+## The pedestrians' navigation map (open_world.gd, _ped_build): the same
+## meshes as the world's, the carriageway dear to walk on and the zebra
+## crossings cheap. Invalid until the world made it.
+var ped_map := RID()
+
+
+## The pedestrians' map if it covers `p` (the tile there has its part in
+## it), else an invalid RID: walk by the world's map.
+func ped_for(p: Vector3) -> RID:
+	if ped_map.is_valid() and is_instance_valid(open_world_node) and open_world_node.call("ped_at", p):
+		return ped_map
+	return RID()
+
+
+## The ground at `p` is the carriageway (asphalt, its markings, a zebra).
+func on_carriageway(p: Vector3) -> bool:
+	var hit := get_world_3d().direct_space_state.intersect_ray(
+			PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.3, 0), p - Vector3(0, 3, 0), 1))
+	if not hit:
+		return false
+	var under: Node = hit.collider
+	while under and under != self:
+		var n := String(under.name)
+		if n.begins_with("asphalt") or n.begins_with("markings") or n.begins_with("zebra"):
+			return true
+		under = under.get_parent()
+	return false
+
+
 ## The street furniture at `p`: its tile's (the scene's empty one where no
 ## tile is in).
 func props_at(p: Vector3) -> Node:

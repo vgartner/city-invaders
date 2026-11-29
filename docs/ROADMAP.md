@@ -69,12 +69,14 @@ not as the map editor.
 
 ## Pedestrians on zebra crossings
 
-Pedestrians walk anywhere on the navmesh, carriageway included (honked at,
-they step aside). To make them cross at zebras: bake the carriageway and the
-pavements as separate navigation regions and give the carriageway a high
-travel cost and the zebra crossings a low one; paths then naturally go
-along pavements and over crossings, while a pedestrian fleeing a robot still
-runs straight across.
+Done ([OPEN_WORLD.md](OPEN_WORLD.md), The pedestrians' map): people out for
+a walk go by a navigation map of their own, in which the carriageway costs
+twelve times its length and a link lies over every zebra and across every
+arm of a junction; whoever runs from a robot goes straight across, by the
+world's map. Left: OpenStreetMap marks few zebras, so most crossings are
+the unmarked ones at corners - painting zebras there in the map pipeline
+would make them visible; and people walking as a group still spread onto
+the carriageway beside a narrow pavement.
 
 ## The paving of the Centro
 
