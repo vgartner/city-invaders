@@ -346,6 +346,44 @@ func update_prop(map_id: String, node: Node3D, fields: Dictionary, from := Vecto
 	return true
 
 
+## A placed model was moved from one area into another (an open world's
+## tiles): its "_props" entry goes to the edits of the area it stands in
+## now, and the node to that area's node, so it leaves and comes back with
+## the right tile. Areas that share one edits file only change the node.
+func move_area(from_id: String, to_id: String, node: Node3D) -> void:
+	if from_id == to_id or node == null or not node.has_meta("landmark"):
+		return
+	var main := get_tree().current_scene
+	var at: Vector3 = node.global_position
+	if Edits.file(from_id) != Edits.file(to_id):
+		var model: String = node.get_meta("landmark").get("model", "")
+		var from_user := _read_user(from_id)
+		var moved: Array = []
+		var kept: Array = []
+		for p in from_user.get("_props", []):
+			if moved.is_empty() and p.get("model", "") == model and Vector2(p["x"], p["z"]).distance_to(Vector2(at.x, at.z)) < 1.5:
+				moved.append(p)
+			else:
+				kept.append(p)
+		if moved.is_empty():
+			return
+		from_user["_props"] = kept
+		_write_user(from_id, from_user)
+		var to_user := _read_user(to_id)
+		var there: Array = to_user.get("_props", [])
+		there.append(moved[0])
+		to_user["_props"] = there
+		_write_user(to_id, to_user)
+	else:
+		Edits.touched[to_id] = true            # one file, two areas to rebuild
+	for p in _placed:
+		if p[0] == node:
+			p[2] = to_id                       # placed this session: saved with its new area from now on
+	var into: Node = main.area_node(at)
+	if node.get_parent() != into:
+		node.reparent(into)
+
+
 ## The user edits entry of a placed model (for the inspector), {} if none.
 func prop_entry(map_id: String, node: Node3D) -> Dictionary:
 	if node == null or not node.has_meta("landmark"):

@@ -114,6 +114,36 @@ static func remove(map_id: String, id: String) -> void:
 	_nodes.erase(id)
 
 
+## A photo dragged from one area into another: its entry, and its image
+## when the two keep their edits in different folders, go to the new one.
+static func move_area(main: Node, from_id: String, to_id: String, id: String) -> void:
+	if from_id == to_id:
+		return
+	if Edits.file(from_id) != Edits.file(to_id):
+		var p := entry(from_id, id)
+		if p.is_empty():
+			return
+		var src := Edits.dir(from_id).path_join(p["image"])
+		var dst := Edits.dir(to_id).path_join(p["image"])
+		DirAccess.make_dir_recursive_absolute(dst.get_base_dir())
+		if DirAccess.copy_absolute(src, dst) != OK:
+			return                              # the image stays where it can be read
+		var from_user := Edits.read(from_id)
+		from_user["_photos"] = from_user.get("_photos", []).filter(func(q): return q["id"] != id)
+		Edits.write(from_id, from_user)
+		var to_user := Edits.read(to_id)
+		var list: Array = to_user.get("_photos", [])
+		list.append(p)
+		to_user["_photos"] = list
+		Edits.write(to_id, to_user)
+	else:
+		Edits.touched[to_id] = true
+	var n := node(id)
+	var into: Node = main.area_node(n.global_position) if n else null
+	if n and n.get_parent() != into:
+		n.reparent(into)
+
+
 static func entry(map_id: String, id: String) -> Dictionary:
 	for p in Edits.read(map_id).get("_photos", []):
 		if p["id"] == id:

@@ -106,10 +106,16 @@ func add_far(world: String) -> int:
 
 
 ## The far walls carry UVs in window bays (far_view.py: 3.6 m along, a
-## storey up): a window texture made here, one per bay, over the wall's own
-## colour. One material per colour for all the far models.
+## storey up): a window texture made here over the wall's own colour, a
+## block of FAR_BAYS x FAR_BAYS bays so that the windows differ - at night
+## (the sun under the horizon) some of them are lit. One material per
+## colour for all the far models.
+const FAR_BAYS := 8
+const FAR_LIT := 0.3        # of the windows, at night
 var _far_mats := {}
 var _window_tex: ImageTexture
+var _window_lit: ImageTexture
+var _far_night := -1.0
 func _far_windows(mi: MeshInstance3D) -> void:
 	if mi.mesh == null:
 		return
@@ -119,20 +125,56 @@ func _far_windows(mi: MeshInstance3D) -> void:
 			continue
 		if not _far_mats.has(src.resource_name):
 			if _window_tex == null:
-				var img := Image.create(32, 32, false, Image.FORMAT_RGB8)
+				var px := 32 * FAR_BAYS
+				var img := Image.create(px, px, false, Image.FORMAT_RGB8)
+				var lit := Image.create(px, px, false, Image.FORMAT_RGB8)
 				img.fill(Color.WHITE)
-				img.fill_rect(Rect2i(10, 7, 12, 15), Color(0.30, 0.34, 0.40))      # the pane
-				img.fill_rect(Rect2i(9, 22, 14, 2), Color(0.86, 0.86, 0.86))       # the sill
+				lit.fill(Color.BLACK)
+				var rng := RandomNumberGenerator.new()
+				rng.seed = 7
+				for by in FAR_BAYS:
+					for bx in FAR_BAYS:
+						var o := Vector2i(bx * 32, by * 32)
+						img.fill_rect(Rect2i(o.x + 10, o.y + 7, 12, 15), Color(0.30, 0.34, 0.40))      # the pane
+						img.fill_rect(Rect2i(o.x + 9, o.y + 22, 14, 2), Color(0.86, 0.86, 0.86))       # the sill
+						if rng.randf() < FAR_LIT:
+							# a lamp's yellow, a kitchen's white, a television's blue
+							var glow: Color = [Color(1.0, 0.78, 0.45), Color(1.0, 0.86, 0.6), Color(0.95, 0.95, 0.85),
+									Color(0.55, 0.7, 1.0)][rng.randi() % 4] * rng.randf_range(0.5, 1.0)
+							lit.fill_rect(Rect2i(o.x + 10, o.y + 7, 12, 15), glow)
 				img.generate_mipmaps()
+				lit.generate_mipmaps()
 				_window_tex = ImageTexture.create_from_image(img)
+				_window_lit = ImageTexture.create_from_image(lit)
 			var m := StandardMaterial3D.new()
 			m.resource_name = src.resource_name
 			m.albedo_color = src.albedo_color
 			m.albedo_texture = _window_tex
+			m.uv1_scale = Vector3(1.0 / FAR_BAYS, 1.0 / FAR_BAYS, 1.0)
+			m.emission_texture = _window_lit
+			m.emission = Color.WHITE
+			m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 			m.roughness = 0.95
 			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 			_far_mats[src.resource_name] = m
+			_far_night = -1.0
 		mi.set_surface_override_material(i, _far_mats[src.resource_name])
+
+
+## The far windows light up as the sun goes down: from 6 degrees over the
+## horizon to 6 under it.
+func _far_lights() -> void:
+	var sun := main.get_node_or_null("Sun") as DirectionalLight3D
+	if sun == null or _far_mats.is_empty():
+		return
+	var up: float = sun.global_transform.basis.z.y          # the sine of the sun's height
+	var night := clampf(0.5 - up / 0.2, 0.0, 1.0)
+	if is_equal_approx(night, _far_night):
+		return
+	_far_night = night
+	for m in _far_mats.values():
+		(m as StandardMaterial3D).emission_enabled = night > 0.0
+		(m as StandardMaterial3D).emission_energy_multiplier = 2.5 * night
 
 
 ## A tile's far model shows while the tile itself is not in the tree. The
@@ -150,6 +192,7 @@ func _far_update() -> void:
 			if t["state"] == "in":
 				walks.append_array(t.get("crowd", []))
 		main.promenades = walks
+	_far_lights()
 	for key in far:
 		var node: Node3D = far[key]
 		if tiles.has(key):
@@ -452,8 +495,13 @@ func _wildlife(id: String, t: Dictionary, root: Node3D) -> void:
 	var full := _near(id)                       # a player's tile: all its flocks and pairs
 	t["birds_full"] = full                      # (decided here: _fill tops up only what came in light)
 	var steps := [
-		func(): main.pigeons_at(t.get("crowd", []), id, main.FLOCKS if full else TILE_FLOCKS, root),
-		func(): main.queros_at(t["rect"], id, int(main.Pigeon.quero_def().get("pairs", 5)) if full else TILE_QUEROS, root),
+		# a full tile gets the light lot and the top-up as two lots (_birds_more),
+		# as one topped up later does: the same birds whichever way it filled
+		func(): main.pigeons_at(t.get("crowd", []), id, TILE_FLOCKS, root),
+		func(): main.queros_at(t["rect"], id, TILE_QUEROS, root),
+		func():
+			if full:
+				_birds_more(id, t, root),
 		func(): main.bird_sounds("res://city/%s.props.json" % id, root),
 		func():
 			# its places: on the GPS while it is in, a green cross on a pharmacy's wall
@@ -532,7 +580,7 @@ func _furnish(id: String, t: Dictionary, root: Node3D) -> void:
 	t["furnished"] = true
 	for b in (t.get("bursts", {}) as Dictionary).values():      # shops wrecked before the tile left
 		main.wreck_shops(b[0], b[1])
-	events.append({"id": id, "what": "%d landmarks and shops, one a frame (main thread): worst %.1f ms %s" % [todo.size(), worst, ", ".join(slow)],
+	events.append({"id": id, "at": Time.get_ticks_usec(), "what": "%d landmarks and shops, one a frame (main thread): worst %.1f ms %s" % [todo.size(), worst, ", ".join(slow)],
 			"ms": snappedf(total, 0.1)})
 	# their triangle collision, built on a worker thread: put in one mesh a frame
 	var t2 := Time.get_ticks_usec()
@@ -1018,9 +1066,11 @@ func _baked(id: String, root_id: int, nm: NavigationMesh, t1: int, went: Vector2
 		return
 	_note(id, "navigation region taken in by the map", t0)
 	t0 = Time.get_ticks_usec()
-	var n := _link(root, tiles[id]["rect"])
+	var n: int = await _link(root, tiles[id]["rect"])
+	if not is_instance_valid(root) or not tiles.has(id) or tiles[id]["node"] != root:
+		return                                  # the tile left while its edges were linked
 	tiles[id]["nav"] = true
-	_note(id, "%d links across the edge (main thread)" % n, t0)
+	_note(id, "%d links across the edge (main thread, a few a frame)" % n, t0)
 	if multiplayer.is_server():
 		_populate(id, root, region)
 
@@ -1078,6 +1128,12 @@ func _populate(id: String, root: Node3D, region: NavigationRegion3D, again := fa
 		_pickups_in(id, t, root, rid, 1.0 if full else TILE_PICKUPS)
 
 
+## The birds a full tile has over a light one.
+func _birds_more(id: String, t: Dictionary, root: Node3D) -> void:
+	main.pigeons_at(t.get("crowd", []), id + "+", main.FLOCKS - TILE_FLOCKS, root)
+	main.queros_at(t["rect"], id + "+", int(main.Pigeon.quero_def().get("pairs", 5)) - TILE_QUEROS, root)
+
+
 ## A player walked into a tile that came in with the lighter numbers: it is
 ## topped up to the full ones - more officers, parked cars (not where a player
 ## would see them appear), pickups; on every peer more pigeons and
@@ -1088,8 +1144,7 @@ func _fill(id: String, t: Dictionary) -> void:
 		# (not before _wildlife brought the first: a client with a player
 		# already in the tile had both the full flocks and the top-up)
 		t["birds_full"] = true
-		main.pigeons_at(t.get("crowd", []), id + "+", main.FLOCKS - TILE_FLOCKS, root)
-		main.queros_at(t["rect"], id + "+", int(main.Pigeon.quero_def().get("pairs", 5)) - TILE_QUEROS, root)
+		_birds_more(id, t, root)
 	var region := root.get_node_or_null("Navigation") as NavigationRegion3D
 	if not extras or not multiplayer.is_server() or region == null or t.get("full", false) or not t.has("pickups"):
 		return                                  # (not yet populated: it comes full then, or is filled after)
@@ -1272,9 +1327,13 @@ func _robot_in(id: String, rid: RID) -> void:
 
 ## Two meshes baked apart stop an agent's radius short of the shared edge:
 ## along the tile's edge, wherever both sides can be walked, a link joins them.
+## A few each frame (LINK_FRAME_MS): all at once was the longest frame of a
+## tile coming in, 45-110 ms for 30-120 links.
+const LINK_FRAME_MS := 1.5
 func _link(root: Node3D, r: Rect2) -> int:
 	var map: RID = main.get_world_3d().navigation_map
 	var n := 0
+	var t0 := Time.get_ticks_usec()
 	var corners := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
 	var centre := r.get_center()
 	for side in 4:
@@ -1288,6 +1347,11 @@ func _link(root: Node3D, r: Rect2) -> int:
 			continue                             # nothing walkable on that side
 		var steps := int(a.distance_to(b) / LINK_STEP_M)
 		for k in range(1, steps):
+			if Time.get_ticks_usec() - t0 > LINK_FRAME_MS * 1000.0:
+				await get_tree().physics_frame
+				if not is_instance_valid(root):
+					return n
+				t0 = Time.get_ticks_usec()
 			var e := a.lerp(b, float(k) / steps)
 			var p_in := _on_mesh(map, e - out * LINK_REACH_M)
 			var p_out := _on_mesh(map, e + out * LINK_REACH_M)
@@ -1475,6 +1539,13 @@ func _near(id: String) -> bool:
 	return players.any(func(pl): return r.has_point(Vector2((pl as Node3D).global_position.x, (pl as Node3D).global_position.z)))
 
 
+## The point lies in a tile a player is in (or in none): where the round's
+## own crowd walks - the other tiles have their few on top (TILE_PEOPLE).
+func near_point(p: Vector3) -> bool:
+	var id := tile_at(Vector2(p.x, p.z))
+	return id == "" or _near(id)
+
+
 ## The moving traffic a tile should hold: main.TRAFFIC where a player is, else TILE_TRAFFIC.
 func _share(id: String) -> int:
 	return int(round(main.TRAFFIC * main.density())) if _near(id) else TILE_TRAFFIC
@@ -1631,7 +1702,7 @@ func _vacate(t: Dictionary) -> bool:
 
 
 func _note(id: String, what: String, t0: int) -> void:
-	events.append({"id": id, "what": what, "ms": snappedf((Time.get_ticks_usec() - t0) / 1000.0, 0.1)})
+	events.append({"id": id, "what": what, "ms": snappedf((Time.get_ticks_usec() - t0) / 1000.0, 0.1), "at": Time.get_ticks_usec()})
 
 
 ## Invisible walls round all the tiles: players cannot leave the world (what

@@ -278,11 +278,13 @@ func _process(delta: float) -> void:
 		return
 	_status_cd = 0.5
 	var phase: String = Director.Phase.keys()[director.phase]
-	var alive := 0
+	var alive := 0                   # of the round's crowd: those in the players' tiles
 	var people := 0
+	var world: Node = open_world_node if is_instance_valid(open_world_node) else null
 	for c in civilians_root.get_children():
 		if c.is_alive():
-			alive += 1
+			if world == null or world.call("near_point", c.global_position):
+				alive += 1
 			if not c.dog:
 				people += 1
 	var banner := _objective_text()
@@ -2931,11 +2933,14 @@ func design_drag_end() -> void:
 		var p := Photos.entry(from_area, id)
 		var c: Vector3 = node.global_position - Photos.basis_of(p).z * float(p.get("out", 0.06))
 		Photos.update(self, from_area, id, {"pos": [c.x, c.y, c.z]})
+		Photos.move_area(self, from_area, area_of(c), id)
 	else:
 		var to := node.global_position
 		node.global_position = d["from"]           # update_prop moves it there and saves
-		editor_tools.update_prop(area_of(d["from"]), node, {"x": snappedf(to.x, 0.01), "z": snappedf(to.z, 0.01)}, d["from"])
+		var saved: bool = editor_tools.update_prop(area_of(d["from"]), node, {"x": snappedf(to.x, 0.01), "z": snappedf(to.z, 0.01)}, d["from"])
 		node.global_position = to
+		if saved:
+			editor_tools.move_area(area_of(d["from"]), area_of(to), node)      # into another tile: its entry goes along
 	design_selection["pos"] = node.global_position
 	_show_selection()
 
@@ -6103,6 +6108,8 @@ func _spawn_civilians(n: int) -> void:
 			pos = NavigationServer3D.map_get_closest_point(map, promenades.pick_random())
 		if not in_world(pos, 10.0):
 			continue
+		if is_instance_valid(open_world_node) and not open_world_node.call("near_point", pos):
+			continue                 # the round's crowd is the players' tiles'; the others have their own
 		var visible := false
 		for pl in players:
 			var d: float = pl.global_position.distance_to(pos)

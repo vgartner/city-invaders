@@ -29,7 +29,8 @@ from pathlib import Path
 
 import numpy as np
 import trimesh
-from shapely.geometry import Point, box
+from shapely.geometry import LineString, Point, box
+from shapely.ops import split as shapely_split
 from shapely.geometry.polygon import orient
 from shapely.prepared import prep
 
@@ -103,6 +104,70 @@ def _up(a, b, c):
     return np.cross(np.subtract(b, a), np.subtract(c, a))
 
 
+GABLE_MIN_RATIO = 1.5          # a pitched building this long for its width gets a gable along it
+GABLE_PITCH = 0.3              # the ridge's rise over the building's width
+GABLE_MAX_RISE = 4.0
+WALL_PLAIN_UV = (0.03, 0.03)   # a spot of the bay between the windows: a gable end has none
+
+
+def gable(model, poly, top, k, roof_name, roof_rgb):
+    """A gabled roof on a long building: the ridge along the long side of
+    the outline's smallest rectangle, two slopes down to the eaves and the
+    gable ends closed with wall. False when the outline is not long enough
+    (it gets a hip to its middle)."""
+    rect = poly.minimum_rotated_rectangle
+    if rect.geom_type != "Polygon" or poly.interiors:
+        return False
+    r = list(rect.exterior.coords)[:4]
+    sides = [(math.hypot(r[(i + 1) % 4][0] - r[i][0], r[(i + 1) % 4][1] - r[i][1]), i) for i in range(2)]
+    (long_m, li), (short_m, _si) = max(sides), min(sides)
+    if short_m < 2.0 or long_m / short_m < GABLE_MIN_RATIO:
+        return False
+    ax = np.subtract(r[(li + 1) % 4], r[li]) / long_m          # along the ridge
+    mid = np.mean(r, axis=0)
+    half = short_m / 2.0
+    rise = min(GABLE_PITCH * short_m, GABLE_MAX_RISE)
+
+    def off(x, y):                                            # across the ridge, signed
+        return float((x - mid[0]) * -ax[1] + (y - mid[1]) * ax[0])
+
+    def up(x, y):
+        return top + rise * max(0.0, 1.0 - abs(off(x, y)) / half)
+
+    reach = long_m + short_m
+    ridge = LineString([mid - ax * reach, mid + ax * reach])
+    halves = [g for g in shapely_split(poly, ridge).geoms if g.geom_type == "Polygon" and g.area > 0.05]
+    if not halves:
+        return False
+    rv, rf, wv, wf, wuv = [], [], [], [], []
+    for part in halves:
+        verts2, faces = trimesh.creation.triangulate_polygon(part)
+        n = len(rv)
+        rv += [(x, up(x, y), -y) for x, y in verts2]
+        for t in faces:
+            a, b, c = (n + int(i) for i in t)
+            rf.append((a, b, c) if _up(rv[a], rv[b], rv[c])[1] > 0 else (a, c, b))
+        # the gable ends: wall from the eaves line up to the slope
+        pts = list(orient(part).exterior.coords)
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            h0, h1 = up(x0, y0), up(x1, y1)
+            if max(h0, h1) - top < 0.05 or max(abs(off(x0, y0)), abs(off(x1, y1))) < 1e-6:
+                continue                                      # an eave, or the cut along the ridge
+            m = len(wv)
+            wv += [(x0, top, -y0), (x1, top, -y1), (x1, h1, -y1), (x0, h0, -y0)]
+            wuv += [WALL_PLAIN_UV] * 4
+            out = np.array([y1 - y0, 0.0, x1 - x0])
+            for tri in ((m, m + 1, m + 2), (m, m + 2, m + 3)):
+                nrm = _up(*(wv[i] for i in tri))
+                if np.linalg.norm(nrm) < 1e-6:
+                    continue                                  # the wall ends in a point at the eave
+                wf.append(tri if np.dot(nrm, out) > 0 else (tri[0], tri[2], tri[1]))
+    model.tris(roof_name, roof_rgb, rv, rf)
+    if wf:
+        model.tris(f"far_wall_{k}", TONES[k], wv, wf, wuv)
+    return True
+
+
 def building(model, poly, height, base, tag, tags=None):
     """Walls with window bays, and a roof: a hip of tiles on a low, small
     building (or one OSM says is pitched), else a flat one a shade darker."""
@@ -143,6 +208,9 @@ def building(model, poly, height, base, tag, tags=None):
     colour = ROOF_COLOURS.get(cname)
     pitched = shape in ("hipped", "gabled", "pyramidal", "half-hipped") or \
         (shape in ("", "None") and height <= PITCHED_MAX_H and poly.area <= PITCHED_MAX_M2 and not poly.interiors)
+    if pitched and gable(model, poly, top, k, "far_roof_tile" if colour is None else f"far_roof_{cname}",
+                         colour or TILE_ROOF):
+        return True
     if pitched and poly.contains(c):
         rise = min(0.45 * math.sqrt(poly.area), 5.0) * 0.5
         apex = (cx, top + rise, -cy)

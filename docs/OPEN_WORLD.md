@@ -66,8 +66,9 @@ tile (below). Single maps can be registered too: `main.open_world("<id>")`
   round (`props_down`): a tile coming back lies its own down again without
   fall or sound, a player who joins gets all of it, and a new round stands
   everything up (`props_up`).
-  The tile's pickups and the map editor's edits are not applied; robots
-  only shoot at the map's props.
+  A robot shoots the lamps, signals and bins of the tile it stands in
+  (`main.props_at`): in a round on the test world, robots had shot out four
+  in one neighbouring tile and two in another before any was near the player.
 - **Navigation**: after that the tile gets a navigation mesh of its own. Its
   colliders are read (1 ms), the mesh is baked on a thread
   (`NavigationServer3D.bake_from_source_geometry_data_async`, 0.1 s for a
@@ -221,8 +222,15 @@ tile (below). Single maps can be registered too: `main.open_world("<id>")`
   restart the tile came in with the shelter (a stop of bus line 1) and
   without the lamp, also after leaving and coming back.
 
-**Not yet**: a model dragged in the map editor from one area into another
-keeps its entry in the first.
+A model (or a wall photo) dragged from one area into another goes along:
+its entry leaves the first area's edits for the second's
+(`editor_tools.move_area`, `Photos.move_area`; a photo's image is copied to
+the new area's folder) and its node moves under the new tile, so it leaves
+and comes back with the right one. Areas that share one edits file (a
+world's tiles played from the sources) only change the node. Tested as the
+released game: a bin placed in the centre tile and dragged 12 m over the
+edge was in the next tile's file and gone from the first after File > Save,
+and after a restart it came in with that tile.
 
 **The far view** (`tools/map/far_view.py <world>`): every tile gets a light
 model, `<tile>_far.glb` - its buildings as light blocks (footprint, ground,
@@ -234,7 +242,14 @@ the game lays one window texture over them, made at start (32 px, one pane
 and a sill; `_far_windows`, one material per tone for all the models). A
 building up to 9 m high and 450 m2 gets a hip roof of tiles, as does one OSM
 tags pitched (`roof:shape`); the others a flat roof a shade darker than
-their walls, or OSM's `roof:colour`. From the world's edge the ring reads as
+their walls, or OSM's `roof:colour`. A pitched building at least one and a
+half times as long as wide gets a gabled roof instead: the ridge along the
+long side of its outline's smallest rectangle, the gable ends closed with
+wall. The window texture is a block of 8 x 8 bays, and with the sun under
+the horizon three windows in ten are lit (a second texture as emission:
+lamp yellow, kitchen white, television blue; `_far_lights`, fading in from
+6 degrees over the horizon to 6 under). The game has no night yet - seen
+with the DevAgent's `set_sun elevation=-10`. From the world's edge the ring reads as
 streets of tiled houses and towers with rows of windows, not boxes.
 A ring of two tiles round the world goes into `<world>_far_ring.glb`
 (763 buildings, 1.0 MB) with bare ground beyond it, 3 km out to the
@@ -408,7 +423,20 @@ jumps of 50 m every 2.5 s, the pace of a car: 24 tiles came in and 20 left,
 two to four of the eight neighbours in at a time, 54-74 fps, texture memory
 between 0.9 and 2.5 GB, `errors` empty. 24 frames took over 100 ms (the
 worst about 200 ms, one of 590 ms): the landmarks' frames below, and
-whatever else a tile brings when it enters, still to be profiled.
+whatever else a tile brings when it enters.
+
+Profiled since (the same tour in 56 jumps, the DevAgent's `frame_stages`
+laid against the world's events, which now carry their time): the longest
+frames were the links across a tile's edges, all made in one frame - 45-110
+ms for 30-120 links, 158 ms the worst. They are made a few a frame now
+(`LINK_FRAME_MS`, 1.5 ms: a tile's links take 0.4-1.1 s to be all there, no
+frame of theirs over the others). The tour then had 5 frames over 100 ms of
+6,144 (7 before), the worst 114 ms, and 85 over 50 ms. Of those that are
+left, about a third fall while a worker thread builds a tile (40-65 ms
+before the draw and as much after it: the main thread serving the worker's
+reads, not yet taken apart), and the rest have no tile event in them at
+all - the jump of 50 m itself, which no player makes, is the likely cause
+and was not separated from the game's own long frames.
 
 The numbers below are from the first tests with two tiles, on a MacBook M3
 Max that was swapping at the time, so the frame times are rough:
@@ -433,8 +461,18 @@ into the tile was found; of three robots set down in the map with the
 player standing in the tile, two had crossed the edge 24 s later, and the
 tile stayed while they were in it; `errors` empty. The passers-by thinned
 out during the test because the busy machine ran under 48 fps (the
-performance guard), so how they spread between map and tile over time is
-still to be watched.
+performance guard).
+
+**People over time** (November 2026, the player standing five minutes in
+the centre tile with three neighbours in, 54-59 fps): the round keeps its
+crowd (`civilians_wanted`) by putting new people out of sight, and it
+counted and placed them over everything loaded - so the neighbours' own few
+(`TILE_PEOPLE`) made up the number and the player's tile went from 63
+people to 33 while the total settled at 80. The round's crowd is now the
+players' tiles' (`open_world.near_point`: counted there, placed there): the
+same five minutes ended with 49-52 in the player's tile and 82 in all. A
+neighbouring tile's own people are not made again while it stays in: one
+went from 11 to 2 as they walked on or were taken, the others held 13-17.
 
 **Street furniture and landmarks**: the test tile has 850 pieces of street
 furniture and nine landmarks and shops - the Mercado Público, the Paço
@@ -486,10 +524,13 @@ models and people are still imported lossless and hold 4-6 GB
 
 ## What an open world still needs
 
-1. **Less texture still.** Most of a tile is one photo per building. Kit
-   facades ([MAP_PIPELINE.md](MAP_PIPELINE.md)) cost a building only its
-   footprint, height, style and colour: photos kept for the main streets
-   and the landmarks. And the game's own textures compressed for the GPU.
+1. **Less texture**: done as far as it costs nothing to look at. The
+   game's own textures are compressed for the GPU
+   ([PERFORMANCE.md](PERFORMANCE.md), Texture memory), a world's tiles
+   share their images (8 below), and every building without a photo of its
+   own has a kit facade ([MAP_PIPELINE.md](MAP_PIPELINE.md)). A choice left
+   open, not a fault: kit facades also for photographed buildings off the
+   main streets, which would trade the real fronts for memory.
 2. **Edges.** A tile knows the neighbouring tile's buildings that reach
    over the edge (`foreign`): no tree or street furniture stands in one
    (18 did in five of the nine tiles, none now), and a wall facing one is
@@ -502,15 +543,17 @@ models and people are still imported lossless and hold 4-6 GB
    ground now (`layout.json` lots are open ground like `site.json` ones).
 3. **Navigation, the rest.** A tile keeps its baked mesh and reads it
    back the next time (see Navigation above), saving 7-10 ms of the main
-   thread and 60-100 ms of baking; the first entry after a rebuild still
-   bakes. Measured before (PERFORMANCE.md, loading time step by step): the
+   thread and 60-100 ms of baking. The first entry after a rebuild bakes;
+   `tools/map/bake_nav.py <world or map>` makes that first visit for every
+   tile (a game of its own on a free DevAgent port, each tile's middle in
+   turn: the test world's nine in about 15 s), so nobody playing meets the
+   bake and a package brings every mesh. Measured before (PERFORMANCE.md, loading time step by step): the
    round's map read its colliders in 40-55 ms on the main thread and baked
    for 0.7-0.8 s on a thread at every start; as a tile it keeps its mesh too.
 4. **Bus lines across tiles, breakable props, big landmarks**: done (see
-   above). Left: robots shooting a tile's props, its pickups.
-5. **The far view, the rest**: windows and roofs are in (see The far view).
-   Left: lit windows at night, and gabled roofs that follow a long building
-   rather than a hip to its middle.
+   above), and robots shoot a tile's props, a tile has its pickups.
+5. **The far view, the rest**: done - windows, hip and gabled roofs, and
+   windows lit when the sun is down (see The far view).
 6. **Multiplayer, the rest**: done - the server places the antennas in the
    whole loaded world and tells the others (see Multiplayer).
 7. **Every map a tile**: done, in stages.
@@ -533,9 +576,10 @@ models and people are still imported lossless and hold 4-6 GB
       the map's own streets, bus stops, traffic, parked cars, vendors,
       officers, people at play, pickups, places, birds, occluders, edge
       walls and landmarks (about 600 lines).
-   Left: a tile that comes back with a player already near gets its birds
-   in two lots (the light ones, then the top-up), so their number differs
-   a little from the first time.
+   A tile's birds are the same whichever way it filled: the light lot and
+   the top-up are always two lots with their own seeds (a tile that came in
+   with a player in it used to draw one bigger lot). The test tile had 26
+   and 38 pigeons, 4 and 6 quero-queros both topped up and come in full.
 8. **A tile's files smaller**: done for the images, which were 95 % of a
    tile's glb. The tiles of a world share them as files
    (`<world>_tx_<hash>.png`, [MAP_PIPELINE.md](MAP_PIPELINE.md)): the test
@@ -552,8 +596,11 @@ models and people are still imported lossless and hold 4-6 GB
    world's label; the Maps screen takes a world as installed by its list
    ([BUILDING.md](BUILDING.md)). Played from the exported packages in the
    editor binary: the world in the menu, tiles in and out round the player,
-   every mesh read back from the package, no errors. Not tried: the
-   download of a world from the Maps screen (the same path as a map's).
+   every mesh read back from the package, no errors. The download too: the
+   game package alone in the editor binary (no map at all), a local server
+   as `CITY_INVADERS_CATALOG` - the Maps screen listed the world, the 238 MB
+   package came, was checked and loaded without a restart, and a round on
+   it ran with tiles in and out and no mesh baked.
 
 ## Bus distance cache
 
