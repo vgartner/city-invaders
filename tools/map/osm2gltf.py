@@ -1139,7 +1139,7 @@ def main():
                          "(godot/assets/common/facades_kit) on its generated buildings; \"all\" for every block")
     ap.add_argument("--tile", action="store_true",
                     help="a tile of a larger city (docs/OPEN_WORLD.md): buildings are not cut at the edge "
-                         "(each belongs whole to one tile) and no horizon is made")
+                         "(each belongs whole to one tile)")
     ap.add_argument("--corridor", action="store_true",
                     help="street widths from lanes, parked cars and the gap between the facades; "
                          "the pavement fills that gap from kerb to wall")
@@ -2151,52 +2151,13 @@ def main():
     print(f"road markings: {n_marks} pieces, {n_cross} crossings, {n_plain} one-way streets of one lane without a line, "
           f"{n_bands} bands across the slab streets")
 
-    # ---- horizon: ground out to 600 m and a ring of distant towers -------------
-    sky = Batch()
-    from shapely.geometry import box as sbox
-    mx0, my0, mx1, my1 = map_box.bounds
-    far = sbox(mx0 - 600, my0 - 600, mx1 + 600, my1 + 600)
-    far_water = osmcity.water_polygon({"elements": osm}, proj, far)
-    ring = far.difference(map_box.buffer(-0.2, join_style=2))
-    if far_water is not None and not far_water.is_empty:
-        for piece in parts_of(far_water.difference(map_box)):
-            images.setdefault("water", Image.new("RGB", (8, 8), (40, 70, 80)))
-            sky.polygon("water", piece, (water_level if water is not None and not water.is_empty else WATER_Y), 40.0, absolute=True)
-        ring = ring.difference(far_water)
-    for piece in parts_of(ring):
-        sky.polygon(pbr("asphalt"), piece, -0.02, 12.0, cell=25.0)
-    srng = np.random.default_rng(11)
-    half = max(abs(mx0), abs(my0), mx1, my1)
-    n_sky = 0
-    for k in range(140):
-        ang = srng.uniform(0, math.tau)
-        dist = srng.uniform(half + 25, half + 260)
-        cx, cy = math.cos(ang) * dist, math.sin(ang) * dist
-        if mx0 - 15 < cx < mx1 + 15 and my0 - 15 < cy < my1 + 15:
-            continue
-        if far_water is not None and far_water.buffer(25).contains(Point(cx, cy)):
-            continue                                          # no towers in the lake
-        w, d = srng.uniform(14, 34), srng.uniform(14, 34)
-        hh = float(srng.choice([srng.uniform(12, 30), srng.uniform(30, 75)], p=[0.6, 0.4]))
-        rot = srng.uniform(0, math.pi)
-        corners = [(cx + math.cos(rot) * sx * w / 2 - math.sin(rot) * sy * d / 2,
-                    cy + math.sin(rot) * sx * w / 2 + math.cos(rot) * sy * d / 2)
-                   for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-        fam = pbr("facade_brick" if hh <= 20 else TALL_FACADES[srng.integers(len(TALL_FACADES))])
-        ftw, fth = tile(fam)
-        tbase = min(ground(*c) for c in corners) if TERRAIN else 0.0
-        for a2, b2 in zip(corners, corners[1:] + corners[:1]):
-            wall(sky, fam, a2, b2, tbase + hh, math.dist(a2, b2) / ftw, hh / fth, -1.0, top_abs=True)
-        sky.poly(pbr("concrete_roof"), corners + corners[:1], tbase + hh, 6.0, absolute=True)
-        n_sky += 1
+    # the city round the map is not made here: a tile has its neighbours, a
+    # map of its own the far view (far_view.py --map, run by building_photo.py
+    # rebuild). What an older build left is taken away.
     horizon_glb = args.out.with_name(args.out.stem + "_horizon.glb")
-    if args.tile:
-        horizon_glb.unlink(missing_ok=True)       # the neighbouring tiles are the far view
-        horizon_glb.with_name(horizon_glb.name + ".import").unlink(missing_ok=True)
-    else:
-        _export(sky, images, normals, roughs, horizon_glb)
+    horizon_glb.unlink(missing_ok=True)
+    horizon_glb.with_name(horizon_glb.name + ".import").unlink(missing_ok=True)
     _export(col, images, normals, roughs, args.out.with_name(args.out.stem + "_collision.glb"))
-    print("horizon towers:", n_sky)
 
     if ATLAS_PX:
         _atlas_photos(batch, images, normals)

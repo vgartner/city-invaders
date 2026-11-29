@@ -105,6 +105,20 @@ func add_far(world: String) -> int:
 	return n
 
 
+## The city round a map of its own (far_view.py --map): <id>_far_ring.glb,
+## made ready like a world's far models; main shows it as the map's horizon.
+func far_ring(id: String) -> Node3D:
+	var path := "res://city/%s_far_ring.glb" % id
+	if not ResourceLoader.exists(path):
+		return null
+	var node: Node3D = (load(path) as PackedScene).instantiate()
+	for mi in node.find_children("*", "GeometryInstance3D", true, false):
+		(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if mi is MeshInstance3D:
+			_far_windows(mi as MeshInstance3D)
+	return node
+
+
 ## The far walls carry UVs in window bays (far_view.py: 3.6 m along, a
 ## storey up): a window texture made here over the wall's own colour, a
 ## block of FAR_BAYS x FAR_BAYS bays so that the windows differ - at night

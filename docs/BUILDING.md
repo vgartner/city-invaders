@@ -65,7 +65,7 @@ The Windows game preset packs every resource plus the `*.json` data files
 and leaves notes and Blender files out; the macOS and Linux presets keep the
 first phase (the first map in the menu); each `Map <id>` preset packs only
 its own files: a map's are `city/<id>.*`, the numbered images
-`city/<id>_<n>.png`, `city/<id>_horizon*` and `city/<id>_collision*`; a
+`city/<id>_<n>.png`, `city/<id>_far_ring*` and `city/<id>_collision*`; a
 world's are `city/<world>.*` and `city/<world>_*` (the tiles, the images
 they share, the far view). A map's files are named one by one so that a
 world called `<map>_...` keeps its own. A tile's navigation mesh the game

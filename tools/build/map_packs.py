@@ -69,10 +69,10 @@ def map_ids() -> list:
     ids = sorted(ids + list(ws))
     for a in ids:
         for b in ids:
-            # a map's own files are <a>.*, <a>_<number>.png, <a>_horizon*, <a>_collision*
+            # a map's own files are <a>.*, <a>_<number>.png, <a>_far_ring*, <a>_horizon*, <a>_collision*
             rest = b[len(a) + 1:]
             if a != b and b.startswith(a + "_") and a not in ws \
-                    and (rest.startswith(("horizon", "collision")) or rest.isdigit()):
+                    and (rest.startswith(("far_ring", "horizon", "collision")) or rest.isdigit()):
                 sys.exit(f"map id {b!r} starts with {a!r}_: their files can't be told apart")
     return ids
 
@@ -85,7 +85,7 @@ def globs(mid: str) -> str:
         return f"city/{mid}.*, city/{mid}_*"
     # a map: named one by one, so a world called <map>_... keeps its files
     numbered = ", ".join(f"city/{mid}_{'?' * n}.png*" for n in range(1, 5))
-    return f"city/{mid}.*, {numbered}, city/{mid}_horizon*, city/{mid}_collision*"
+    return f"city/{mid}.*, {numbered}, city/{mid}_far_ring*, city/{mid}_horizon*, city/{mid}_collision*"
 
 
 def json_globs(mid: str) -> str:

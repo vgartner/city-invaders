@@ -154,8 +154,9 @@ tile (below). Single maps can be registered too: `main.open_world("<id>")`
   first starts again on a street of the second - both at least 100 m from
   every player (`_even_traffic`).
 - Invisible walls enclose all the tiles together (`_edge_walls`). A map of
-  its own has its horizon (`<id>_horizon.glb`: far ground and towers); it
-  is hidden once more tiles are added, as it would stand where they are.
+  its own has the city round it as a far view too (`<id>_far_ring.glb`,
+  below); it is hidden once more tiles are added, as it would stand where
+  they are.
 - `main.open_world_node.report()` lists every step with its time,
   `census()` the people, robots and vehicles (all, and those driving) in
   each tile;
@@ -253,7 +254,28 @@ with the DevAgent's `set_sun elevation=-10`. From the world's edge the ring read
 streets of tiled houses and towers with rows of windows, not boxes.
 A ring of two tiles round the world goes into `<world>_far_ring.glb`
 (763 buildings, 1.0 MB) with bare ground beyond it, 3 km out to the
-horizon, so a roof never looks over the edge of the city into the sky. The
+horizon, so a roof never looks over the edge of the city into the sky.
+
+**A map of its own** (a phase: Gasômetro, Centro, Mercado) has the same
+kind of model round it: `far_view.py --map <id>` writes
+`<id>_far_ring.glb` - the buildings of the map's own OSM data for 600 m
+(`--reach`) round its bounds, a building over the edge shown by its outer
+part, and the same bare ground beyond. A map's extract seldom reaches that
+far on every side (south of the Centro it ends at the map's edge), so
+where no building of the data stands within 90 m the ring is filled with
+made-up lots: a street grid turned by a few degrees, three lots in four
+built, mostly low with a tower now and then, the same from one build to
+the next, none in the water. The Centro's ring has 835 real buildings and
+466 made up (1.7 MB); the Mercado's 1,388 and 209. `building_photo.py
+rebuild` makes it when it is missing or older than the map data or the
+hand-set heights; `main` shows it as the map's `Horizon`
+(`open_world.far_ring`: shadows off, the window materials - so its windows
+light up with a low sun too). It replaces `<id>_horizon.glb`, 140 towers
+at random on flat ground with photo-less facade textures (13 MB a map),
+which a map built before still shows if it has no ring. With it went the
+grey under the sky's horizon (`_setup_environment`): from a roof, past the
+1.5 km the camera draws, it stood as a flat grey wall behind the last
+buildings; it is the colour of the haze now. The
 list's `"far"` names the ring. `main.open_world()` loads them all
 (`OpenWorld.add_far`, shadows off) and every frame shows a tile's far
 model while the tile is not in, the ring all the time. From a roof of the centre tile the city goes on in the
@@ -289,7 +311,7 @@ builds, furnishes, populates and frees the tile a round starts on like any
 other (`main._load_city`, `open_world.load_now`: it comes in under the
 loading screen, before there is a player to be near it). A tile of a world
 has the world's other tiles round it; a map of its own (the Gasômetro) is
-a world of one tile, with its horizon model round it, and never leaves.
+a world of one tile, with its far view round it, and never leaves.
 What is in `main` is the round - where it starts (the tile's `spawn.json`),
 its bounds as the start area, goals, score, exit - with `nav_region` and
 `props` as empty nodes (the navigation mesh settings the tiles bake with,

@@ -200,10 +200,18 @@ def rebuild(map_id):
             "--materials", str(ROOT / "godot/assets/materials"), "--start", *map(str, c["start"]),
             "--out", str(ROOT / c["out"])]
     subprocess.run(cmd, check=True, cwd=ROOT)
-    # the new glb's textures: imported compressed for the GPU (texture_imports.py)
     out = ROOT / c["out"]
-    glbs = [g for g in (out, out.with_name(out.stem + "_horizon.glb"), out.with_name(out.stem + "_collision.glb"))
-            if g.exists()]
+    if not c.get("tile"):
+        # the city round a map of its own (far_view.py): made again when the
+        # map data or the hand-set heights are newer than it
+        far = out.with_name(out.stem + "_far_ring.glb")
+        newer = [f for f in (ROOT / c["osm"], d / "buildings_user.json", ROOT / "tools" / "map" / "far_view.py")
+                 if f.exists() and far.exists() and f.stat().st_mtime > far.stat().st_mtime]
+        if newer or not far.exists():
+            subprocess.run([sys.executable, str(ROOT / "tools" / "map" / "far_view.py"), "--map", map_id],
+                           check=True, cwd=ROOT)
+    # the new glb's textures: imported compressed for the GPU (texture_imports.py)
+    glbs = [g for g in (out, out.with_name(out.stem + "_collision.glb")) if g.exists()]
     # the navigation mesh the game baked from the old scene and kept (a tile's
     # may go into a release package, where nothing checks its age)
     out.with_name(out.stem + ".nav.res").unlink(missing_ok=True)

@@ -5,7 +5,7 @@ extends Node3D
 ## waves through the real streets.
 
 const PORT := 24680
-## Cities built by tools/map/osm2gltf.py into res://city/<id>.glb (+ _horizon,
+## Cities built by tools/map/osm2gltf.py into res://city/<id>.glb (+ _far_ring,
 ## _collision, .spawn/.props/.roads.json). Only the ones present are offered.
 ## id, menu label, next phase (reached through an exit once `goal` robots are
 ## destroyed; "" = last phase: reaching the goal liberates the city), goal.
@@ -337,8 +337,11 @@ func _setup_environment() -> void:
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = Color(0.22, 0.45, 0.85)
 	sky_mat.sky_horizon_color = Color(0.66, 0.78, 0.92)
-	sky_mat.ground_bottom_color = Color(0.25, 0.25, 0.25)
-	sky_mat.ground_horizon_color = Color(0.6, 0.62, 0.65)
+	# under the horizon the sky is the haze the far city fades into: a grey
+	# there stood as a flat wall behind the last buildings, seen from a roof
+	sky_mat.ground_bottom_color = Color(0.45, 0.5, 0.55)
+	sky_mat.ground_horizon_color = Color(0.8, 0.86, 0.94)
+	sky_mat.ground_curve = 0.08
 	sky_mat.sun_angle_max = 20.0
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
@@ -889,7 +892,7 @@ func enter_map(id: String) -> void:
 	await get_tree().process_frame
 	# the city itself is a tile, read and built by the open world (_load_city);
 	# only the far ground round a map of its own is read here
-	var paths := [_city("_horizon.glb")].filter(func(p): return ResourceLoader.exists(p))
+	var paths := [_city("_far_ring.glb"), _city("_horizon.glb")].filter(func(p): return ResourceLoader.exists(p)).slice(0, 1)
 	for p in paths:
 		ResourceLoader.load_threaded_request(p)
 	while true:
@@ -1280,15 +1283,20 @@ func _load_city() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--open-world="):
 			open_world(arg.substr(13))
-	if world == "" and ResourceLoader.exists(_city("_horizon.glb")):
-		# the far ground and towers round a map of its own (a world has its far view)
-		var horizon: Node3D = (load(_city("_horizon.glb")) as PackedScene).instantiate()
-		horizon.name = "Horizon"
-		horizon.visible = open_world_node.get("tiles").size() == 1
-		_map_nodes.append(horizon)
-		_water(horizon)
-		_matte_grass(horizon)
-		add_child(horizon)            # visual only: no collision, not in the navmesh
+	if world == "":
+		# the city round a map of its own (a world has its far view): the light
+		# model far_view.py --map makes, or the ground and towers of a map
+		# built before it
+		var horizon: Node3D = open_world_node.call("far_ring", map_id)
+		if horizon == null and ResourceLoader.exists(_city("_horizon.glb")):
+			horizon = (load(_city("_horizon.glb")) as PackedScene).instantiate()
+			_water(horizon)
+			_matte_grass(horizon)
+		if horizon:
+			horizon.name = "Horizon"
+			horizon.visible = open_world_node.get("tiles").size() == 1
+			_map_nodes.append(horizon)
+			add_child(horizon)        # visual only: no collision, not in the navmesh
 	_load_mark("the round's start, the world's tiles listed")
 	_place_antenna.call_deferred()
 	_place_containers.call_deferred()

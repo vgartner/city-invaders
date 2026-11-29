@@ -4,6 +4,7 @@ city that stand in for the tiles that are not loaded, and for the city
 beyond the world's edge.
 
     tools/.venv/bin/python tools/map/far_view.py centro_world
+    tools/.venv/bin/python tools/map/far_view.py --map gasometro
     godot --headless --path godot --import
 
 For every tile of `godot/city/<world>.world.json` it writes
@@ -19,6 +20,14 @@ the ring all the time (open_world.gd).
 
 A tile's far model is ~1 % of the tile's glb: no textures, no props, no
 collision.
+
+`--map <id>` makes the far view of a map of its own (a phase):
+`godot/city/<id>_far_ring.glb`, the city for `--reach` metres round the
+map's bounds, from the map's own OpenStreetMap data, and the bare ground
+beyond. Where that data ends before the reach does (an extract is seldom
+much larger than its map), the ring is filled with made-up blocks of the
+same light kind, so the city does not stop at the edge of a download.
+`building_photo.py rebuild` runs it after the map.
 """
 import argparse
 import json
@@ -29,8 +38,8 @@ from pathlib import Path
 
 import numpy as np
 import trimesh
-from shapely.geometry import LineString, Point, box
-from shapely.ops import split as shapely_split
+from shapely.geometry import LineString, Point, Polygon, box
+from shapely.ops import split as shapely_split, unary_union
 from shapely.geometry.polygon import orient
 from shapely.prepared import prep
 
@@ -263,11 +272,126 @@ def ground(model, terrain, cell, water, level, step=GROUND_STEP):
             model.add("far_water", WATER, to_godot(m))
 
 
+def user_heights(src, map_id):
+    """The hand-set heights and the buildings taken away (buildings_user.json)."""
+    heights, gone = {}, set()
+    user = ROOT / src.get("user", f"maps/{map_id}/user") / "buildings_user.json"
+    if user.exists():
+        for k, v in json.loads(user.read_text()).items():
+            if k.startswith("_"):
+                continue
+            if v.get("height"):
+                heights[k] = v["height"]
+            if v.get("model") == "@gone":
+                gone.add(k)
+    return heights, gone
+
+
+FILL_CELL_M = 46.0                               # made-up blocks: one lot a cell
+FILL_DATA_M = 90.0                               # this far from the data's last buildings the made-up ones begin
+
+
+def fill(model, zone, terrain, seed):
+    """Made-up buildings over `zone`, where the map's data has none: lots on
+    a street grid turned by a few degrees, three in four built, mostly low
+    with a tower now and then - the same from one build to the next."""
+    if zone.is_empty:
+        return 0
+    rng = np.random.default_rng(zlib.crc32(seed.encode()))
+    rot = rng.uniform(-0.35, 0.35)
+    ca, sa = math.cos(rot), math.sin(rot)
+    x0, y0, x1, y1 = zone.bounds
+    r = math.hypot(x1 - x0, y1 - y0) / 2 + FILL_CELL_M
+    mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+    inside = prep(zone)
+    n = 0
+    steps = int(r // FILL_CELL_M)
+    for i in range(-steps, steps + 1):
+        for j in range(-steps, steps + 1):
+            w, d = rng.uniform(16, 34), rng.uniform(16, 34)
+            h = float(rng.choice([rng.uniform(7, 22), rng.uniform(22, 48), rng.uniform(48, 80)], p=[0.62, 0.3, 0.08]))
+            built = rng.random() < 0.75
+            u, v = i * FILL_CELL_M, j * FILL_CELL_M
+            cx, cy = mx + u * ca - v * sa, my + u * sa + v * ca
+            if not built or not inside.contains(Point(cx, cy)):
+                continue
+            lot = orient(box(-w / 2, -d / 2, w / 2, d / 2))
+            pts = [(cx + px * ca - py * sa, cy + px * sa + py * ca) for px, py in lot.exterior.coords]
+            poly = Polygon(pts)
+            if not inside.contains(poly):
+                continue
+            base = min(terrain._raw(px, py) for px, py in pts) if terrain else 0.0
+            if building(model, poly, h, base, f"fill/{i}/{j}"):
+                n += 1
+    return n
+
+
+def far_of_map(map_id, reach):
+    """The far view of a map of its own: godot/city/<map>_far_ring.glb."""
+    src = json.loads((ROOT / "maps" / map_id / "build.json").read_text())
+    half = float(src.get("half", 150))
+    b = src.get("bounds") or [-half, -half, half, half]
+    map_box = box(*b)
+    ext = (b[0] - reach, b[1] - reach, b[2] + reach, b[3] + reach)
+    heights, gone = user_heights(src, map_id)
+    _area, placed, _parks, _streets = osmcity.load(ROOT / src["osm"], src["lat"], src["lon"], 0, ext, heights, whole=True)
+    placed = placed + list(osmcity.load.foreign)
+    terrain = Terrain(ROOT / src["terrain"]) if src.get("terrain") else None
+    proj = osmcity.project(src["lat"], src["lon"])
+    osm = json.loads((ROOT / src["osm"]).read_text())
+    water = osmcity.water_polygon(osm, proj, box(*ext))
+    wet = water is not None and not water.is_empty
+    level = WATER_Y
+    if wet and terrain:
+        level = min(terrain._raw(*c) for g in osmcity.parts(water) for c in g.exterior.coords) + WATER_Y
+
+    def base_of(poly):
+        if not terrain:
+            return 0.0
+        return min(terrain._raw(x, y) for x, y in [poly.centroid.coords[0]] + list(poly.exterior.coords))
+
+    model = Model()
+    n = 0
+    real = []
+    for poly, h, tags in placed:
+        real.append(poly)
+        if tags.get("@id") in gone:
+            continue
+        # what stands inside the map is the map's; a building over the edge shows its outer part
+        for part in osmcity.parts(poly.difference(map_box)):
+            if part.area >= 4.0 and building(model, part, float(h), base_of(part), tags.get("@id", ""), tags):
+                n += 1
+    # where the data ends: everything further than FILL_DATA_M from a building
+    # of the data, the map and the water left out
+    known = unary_union([p.buffer(FILL_DATA_M, resolution=2) for p in real]) if real else None
+    zone = box(*ext).difference(map_box.buffer(FILL_DATA_M / 2))
+    if known is not None:
+        zone = zone.difference(known)
+    if wet:
+        zone = zone.difference(water.buffer(20.0))
+    made = fill(model, zone, terrain, map_id)
+    ring = box(*ext).difference(map_box)
+    for piece in osmcity.parts(ring):
+        ground(model, terrain, piece, water, level)
+    skirt = box(ext[0] - SKIRT_M, ext[1] - SKIRT_M, ext[2] + SKIRT_M, ext[3] + SKIRT_M).difference(box(*ext))
+    ground(model, terrain, skirt, osmcity.water_polygon(osm, proj, skirt.envelope), level, SKIRT_STEP)
+    out = ROOT / "godot" / "city" / f"{map_id}_far_ring.glb"
+    model.export(out)
+    print(f"{out.relative_to(ROOT)}: {n} buildings of the map's data, {made} made up, {out.stat().st_size / 1e3:.0f} kB")
+    print("next: godot --headless --path godot --import")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("world", help="godot/city/<world>.world.json")
+    ap.add_argument("world", nargs="?", help="godot/city/<world>.world.json")
     ap.add_argument("--ring", type=int, default=2, help="tiles of far view round the world (default 2)")
+    ap.add_argument("--map", help="a map of its own (maps/<id>/build.json): the city round it")
+    ap.add_argument("--reach", type=float, default=600.0, help="with --map: metres of city round the map (default 600)")
     a = ap.parse_args()
+    if a.map:
+        return far_of_map(a.map, a.reach)
+    if not a.world:
+        ap.error("a world, or --map <id>")
 
     wpath = ROOT / "godot" / "city" / f"{a.world}.world.json"
     world = json.loads(wpath.read_text())
@@ -281,17 +405,7 @@ def main():
     m = a.ring * size
     ext = (wx0 - m, wy0 - m, wx1 + m, wy1 + m)
 
-    heights = {}
-    user = ROOT / src.get("user", f"maps/{world['source']}/user") / "buildings_user.json"
-    gone = set()
-    if user.exists():
-        for k, v in json.loads(user.read_text()).items():
-            if k.startswith("_"):
-                continue
-            if v.get("height"):
-                heights[k] = v["height"]
-            if v.get("model") == "@gone":
-                gone.add(k)
+    heights, gone = user_heights(src, world["source"])
     _area, placed, _parks, _streets = osmcity.load(ROOT / src["osm"], src["lat"], src["lon"], 0, ext, heights, whole=True)
     placed = placed + list(osmcity.load.foreign)
     terrain = Terrain(ROOT / src["terrain"]) if src.get("terrain") else None

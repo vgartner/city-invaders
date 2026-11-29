@@ -61,8 +61,10 @@ frame rate.
 no free margin at its edge, a building is not cut there but belongs whole to
 the tile its inner point is in (the same answer in the neighbouring tile,
 which places its buildings among the same neighbours up to 80 m out), its
-road graph runs to the very edge (a map's stops 4 m short), and no horizon
-is made. The neighbours' buildings that reach into the tile (`foreign`) are
+road graph runs to the very edge (a map's stops 4 m short), and it gets no
+far view of its own (a map that is not a tile gets the city round it from
+`far_view.py --map <id>`, which `rebuild` runs: `<id>_far_ring.glb`,
+[OPEN_WORLD.md](OPEN_WORLD.md)). The neighbours' buildings that reach into the tile (`foreign`) are
 not built but count: a wall facing one is blind, and no street furniture
 or tree stands in one. `tools/map/tiles.py <map> --name <world> --bounds ...`
 cuts an area of a map's data into a grid of such tiles and builds them;
