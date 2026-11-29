@@ -28,11 +28,22 @@ beyond. Where that data ends before the reach does (an extract is seldom
 much larger than its map), the ring is filled with made-up blocks of the
 same light kind, so the city does not stop at the edge of a download.
 `building_photo.py rebuild` runs it after the map.
+
+`--map <id> --download` first fetches what the ring needs and the map's
+extract lacks - the building outlines and the open ground (parks, squares,
+pitches) of the whole reach, from the Overpass API - into
+`<the map's osm file>_far.json`, and the ring then shows those buildings
+where they stand; made-up blocks are left only where OpenStreetMap has
+neither a building nor open ground. Maps that share an OSM file share the
+far file: each download adds to it. Behind a TLS-inspecting proxy set
+`SSL_CERT_FILE` first.
 """
 import argparse
 import json
 import math
 import sys
+import urllib.parse
+import urllib.request
 import zlib
 from pathlib import Path
 
@@ -42,6 +53,7 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import split as shapely_split, unary_union
 from shapely.geometry.polygon import orient
 from shapely.prepared import prep
+from shapely.strtree import STRtree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import osmcity                                   # noqa: E402
@@ -326,7 +338,95 @@ def fill(model, zone, terrain, seed):
     return n
 
 
-def far_of_map(map_id, reach):
+# public Overpass servers, tried in turn: any of them may be busy
+OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
+            "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
+UA = {"User-Agent": "CityInvaders-map-tool/0.2 (open-source game; far view)"}
+OPEN_GROUND = {"leisure": ("park", "pitch", "stadium", "garden", "playground", "track"),
+               "place": ("square",), "landuse": ("cemetery", "railway", "grass", "recreation_ground"),
+               "amenity": ("parking",), "natural": ("water", "wood", "beach")}
+
+
+def far_file(src):
+    """Beside the map's OSM file: the buildings and open ground round it."""
+    osm = ROOT / src["osm"]
+    return osm.with_name(osm.stem + "_far.json")
+
+
+def download(src, ext):
+    """The building outlines and the open ground of `ext` (metres, y north)
+    from the Overpass API, added to the map's far file."""
+    kx = 111320.0 * math.cos(math.radians(src["lat"]))
+    s, w = src["lat"] + ext[1] / 110540.0, src["lon"] + ext[0] / kx
+    n, e = src["lat"] + ext[3] / 110540.0, src["lon"] + ext[2] / kx
+    b = f"{s:.6f},{w:.6f},{n:.6f},{e:.6f}"
+    ground = "".join(f'way["{k}"~"^({"|".join(v)})$"]({b});' for k, v in OPEN_GROUND.items())
+    query = (f'[out:json][timeout:180];rel["building"]({b})->.r;'
+             f'(way["building"]({b});.r;way(r.r);{ground});out geom;')
+    got, failed = None, []
+    for url in OVERPASS * 2:
+        try:
+            req = urllib.request.Request(url, data=urllib.parse.urlencode({"data": query}).encode(), headers=UA)
+            with urllib.request.urlopen(req, timeout=300) as r:
+                got = json.loads(r.read())["elements"]
+            break
+        except (OSError, ValueError, KeyError) as e:
+            failed.append(f"{url}: {e}")
+    if got is None:
+        sys.exit("no Overpass server answered:\n  " + "\n  ".join(failed))
+    path = far_file(src)
+    have = json.loads(path.read_text())["elements"] if path.exists() else []
+    seen = {(el["type"], el["id"]) for el in have}
+    have += [el for el in got if (el["type"], el["id"]) not in seen]
+    have.sort(key=lambda el: (el["type"], el["id"]))
+    for el in have:
+        for k in ("bounds", "nodes"):
+            el.pop(k, None)
+        for m in el.get("members", []):
+            m.pop("geometry", None)
+    path.write_text(json.dumps({"elements": have}, separators=(",", ":")))
+    print(f"{path.relative_to(ROOT)}: {len(got)} elements downloaded, {len(have)} in the file, {path.stat().st_size / 1e6:.1f} MB")
+
+
+def far_data(src, proj, ext, placed, heights):
+    """From the map's far file: the buildings the map's own data has not
+    (footprint, height, tags), and the open ground no made-up block goes on."""
+    path = far_file(src)
+    if not path.exists():
+        return [], []
+    els = json.loads(path.read_text())["elements"]
+    ways = {el["id"]: el for el in els if el["type"] == "way"}
+    own = {tags.get("@id") for _p, _h, tags in placed}
+    tree = STRtree([p for p, _h, _t in placed]) if placed else None
+    area = box(*ext)
+    more, open_ground = [], []
+    for el in els:
+        tags = el.get("tags", {})
+        oid = f"{el['type']}/{el['id']}"
+        if el["type"] == "relation":
+            poly = osmcity.relation_polygon(el, ways, proj) if "building" in tags else None
+        else:
+            poly = osmcity.way_polygon(el, proj)
+        if poly is None or not poly.intersects(area):
+            continue
+        if "building" not in tags:
+            if any(tags.get(k) in v for k, v in OPEN_GROUND.items()):
+                open_ground.append(poly)
+            continue
+        if oid in own:
+            continue
+        for p in osmcity.parts(poly):
+            p = Polygon(p.exterior)
+            # the map's own data comes first: its buildings are placed with their gaps
+            if p.area < osmcity.MIN_AREA_M2 or (tree is not None and any(
+                    placed[i][0].intersection(p).area > 0.3 * p.area for i in tree.query(p))):
+                continue
+            h = heights.get(oid) or osmcity.building_height(tags, p.area)
+            more.append((p, float(h), dict(tags, **{"@id": oid})))
+    return more, open_ground
+
+
+def far_of_map(map_id, reach, fetch=False):
     """The far view of a map of its own: godot/city/<map>_far_ring.glb."""
     src = json.loads((ROOT / "maps" / map_id / "build.json").read_text())
     half = float(src.get("half", 150))
@@ -344,6 +444,13 @@ def far_of_map(map_id, reach):
     level = WATER_Y
     if wet and terrain:
         level = min(terrain._raw(*c) for g in osmcity.parts(water) for c in g.exterior.coords) + WATER_Y
+    if fetch:
+        download(src, ext)
+    more, open_ground = far_data(src, proj, ext, placed, heights)
+    if wet:
+        more = [b for b in more if not b[0].representative_point().within(water)]
+    own = len(placed)
+    placed = placed + more
 
     def base_of(poly):
         if not terrain:
@@ -369,6 +476,8 @@ def far_of_map(map_id, reach):
         zone = zone.difference(known)
     if wet:
         zone = zone.difference(water.buffer(20.0))
+    if open_ground:
+        zone = zone.difference(unary_union(open_ground).buffer(10.0))
     made = fill(model, zone, terrain, map_id)
     ring = box(*ext).difference(map_box)
     for piece in osmcity.parts(ring):
@@ -377,7 +486,8 @@ def far_of_map(map_id, reach):
     ground(model, terrain, skirt, osmcity.water_polygon(osm, proj, skirt.envelope), level, SKIRT_STEP)
     out = ROOT / "godot" / "city" / f"{map_id}_far_ring.glb"
     model.export(out)
-    print(f"{out.relative_to(ROOT)}: {n} buildings of the map's data, {made} made up, {out.stat().st_size / 1e3:.0f} kB")
+    print(f"{out.relative_to(ROOT)}: {n} buildings ({len(more)} of {own + len(more)} footprints from the far file), "
+          f"{made} made up, {out.stat().st_size / 1e3:.0f} kB")
     print("next: godot --headless --path godot --import")
 
 
@@ -387,9 +497,11 @@ def main():
     ap.add_argument("--ring", type=int, default=2, help="tiles of far view round the world (default 2)")
     ap.add_argument("--map", help="a map of its own (maps/<id>/build.json): the city round it")
     ap.add_argument("--reach", type=float, default=600.0, help="with --map: metres of city round the map (default 600)")
+    ap.add_argument("--download", action="store_true",
+                    help="with --map: fetch the buildings and open ground of the reach from OpenStreetMap first")
     a = ap.parse_args()
     if a.map:
-        return far_of_map(a.map, a.reach)
+        return far_of_map(a.map, a.reach, a.download)
     if not a.world:
         ap.error("a world, or --map <id>")
 

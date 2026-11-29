@@ -203,9 +203,11 @@ def rebuild(map_id):
     out = ROOT / c["out"]
     if not c.get("tile"):
         # the city round a map of its own (far_view.py): made again when the
-        # map data or the hand-set heights are newer than it
+        # map data, the far file or the hand-set heights are newer than it
         far = out.with_name(out.stem + "_far_ring.glb")
-        newer = [f for f in (ROOT / c["osm"], d / "buildings_user.json", ROOT / "tools" / "map" / "far_view.py")
+        osm = ROOT / c["osm"]
+        newer = [f for f in (osm, osm.with_name(osm.stem + "_far.json"), d / "buildings_user.json",
+                             ROOT / "tools" / "map" / "far_view.py")
                  if f.exists() and far.exists() and f.stat().st_mtime > far.stat().st_mtime]
         if newer or not far.exists():
             subprocess.run([sys.executable, str(ROOT / "tools" / "map" / "far_view.py"), "--map", map_id],

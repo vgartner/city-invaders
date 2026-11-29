@@ -262,13 +262,22 @@ kind of model round it: `far_view.py --map <id>` writes
 (`--reach`) round its bounds, a building over the edge shown by its outer
 part, and the same bare ground beyond. A map's extract seldom reaches that
 far on every side (south of the Centro it ends at the map's edge), so
-where no building of the data stands within 90 m the ring is filled with
-made-up lots: a street grid turned by a few degrees, three lots in four
-built, mostly low with a tower now and then, the same from one build to
-the next, none in the water. The Centro's ring has 835 real buildings and
-466 made up (1.7 MB); the Mercado's 1,388 and 209. `building_photo.py
-rebuild` makes it when it is missing or older than the map data or the
-hand-set heights; `main` shows it as the map's `Horizon`
+`far_view.py --map <id> --download` fetches the building outlines and the
+open ground (parks, squares, pitches, car parks) of the whole reach from
+the Overpass API into `<the map's osm file>_far.json`, a few MB that maps
+sharing an OSM file share; the ring shows those buildings where they
+stand, after the map's own. Where neither the map's data nor the far file
+has a building within 90 m, and the far file has no open ground, the ring
+is filled with made-up lots: a street grid turned by a few degrees, three
+lots in four built, mostly low with a tower now and then, the same from
+one build to the next, none in the water. Without a far file that is
+everything beyond the extract (the Centro: 835 real buildings and 466 made
+up); with it the Centro's ring has 3,730 buildings and 3 made up (5.9 MB),
+the Mercado's 2,448 and none (3.8 MB), the Gasômetro's 1,409 and 94
+(2.3 MB). In the Centro the ring costs about 2 frames a second at street
+level (43 without it, 41 with), nothing measurable from a roof. `building_photo.py
+rebuild` makes it when it is missing or older than the map data, the far
+file or the hand-set heights; `main` shows it as the map's `Horizon`
 (`open_world.far_ring`: shadows off, the window materials - so its windows
 light up with a low sun too). It replaces `<id>_horizon.glb`, 140 towers
 at random on flat ground with photo-less facade textures (13 MB a map),
