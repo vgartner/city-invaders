@@ -61,6 +61,10 @@ var _reel: Node3D                     # harvester: the spinning shredder
 var _engine: AudioStreamPlayer3D
 var _engine_base := 1.0
 var _engine_db := -12.0              # this kind's base level (Tune.engine_* on top)
+var _gear := 0                       # the engine note climbs through each gear and drops at the change
+var _gear_top := GEAR_TOP            # m/s at which this kind changes up from each gear
+const GEAR_TOP: Array[float] = [6.5, 12.0, 18.5, 26.0, 60.0]
+var _tyres: AudioStreamPlayer3D      # tyres rolling on the street (tools/assets/gen_tyres.py)
 ## a player at the controls (peer id; 0 = AI traffic or parked)
 var driver_peer := 0
 var _input := Vector3.ZERO            # throttle, steer, handbrake from the driver
@@ -96,6 +100,8 @@ func _ready() -> void:
 ## for each lamp (tools/assets/split_car_lamps.py): its material gets an
 ## emission of its own while it is on. After dark the headlamps are on and
 ## the brake lights glow as tail lamps.
+const TYRE_ROLL := preload("res://assets/audio/tyre_roll.wav")
+static var _tyre_loop: AudioStreamWAV
 const LAMP_LEFT := 1
 const LAMP_RIGHT := 2
 const LAMP_HAZARD := 3
@@ -392,6 +398,19 @@ func _build_visual() -> void:
 		_engine_base = {"bus": 0.3, "truck": 0.27, "lorry": 0.29, "harvester": 0.24, "motoboy": 0.62}.get(kind, 0.42)
 		_engine.pitch_scale = _engine_base
 		add_child(_engine)
+		if kind in ["bus", "truck", "lorry", "harvester"]:       # heavy: short gears
+			_gear_top = [4.0, 8.0, 12.5, 18.0, 60.0]
+	if kind in ["car", "bus", "truck", "motoboy", "lorry"]:
+		_tyres = AudioStreamPlayer3D.new()
+		if _tyre_loop == null:
+			_tyre_loop = TYRE_ROLL.duplicate()
+			_tyre_loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			_tyre_loop.loop_end = _tyre_loop.data.size() / 2
+		_tyres.stream = _tyre_loop
+		_tyres.volume_db = -60.0
+		_tyres.unit_size = 5.0
+		_tyres.max_distance = 70.0
+		add_child(_tyres)
 	if kind in ["car", "bus", "truck", "lorry"]:
 		_seat_driver(box)
 	if KINDS[kind].has("clip"):
@@ -924,7 +943,15 @@ func _process(delta: float) -> void:
 	_show_lamps()
 	if _engine:
 		var v: float = moved.length() / max(delta, 1e-4)
-		_engine.pitch_scale = lerp(_engine.pitch_scale, _engine_base * (1.0 + clamp(v / 20.0, 0.0, 1.2)), min(1.0, delta * 3.0))
+		# gears: the note climbs with the speed inside a gear and falls back at the change up
+		if v > _gear_top[_gear]:
+			_gear += 1
+		elif _gear > 0 and v < _gear_top[_gear - 1] - 1.5:
+			_gear -= 1
+		var gear_from: float = _gear_top[_gear - 1] if _gear > 0 else 0.0
+		var in_gear: float = clamp((v - gear_from) / (_gear_top[_gear] - gear_from), 0.0, 1.0)
+		var revs: float = lerp(1.0 if _gear == 0 else 1.42 + 0.05 * _gear, 2.0 + 0.05 * _gear, in_gear)
+		_engine.pitch_scale = lerp(_engine.pitch_scale, _engine_base * revs, min(1.0, delta * 3.5))
 		# louder as it revs; the one you drive is heard close up, not from the chase camera's distance
 		var mine := driver_peer != 0 and driver_peer == multiplayer.get_unique_id()
 		var want_db: float = _engine_db + Tune.engine_db + clamp(v / 20.0, 0.0, 1.0) * Tune.engine_rev_db \
@@ -933,6 +960,22 @@ func _process(delta: float) -> void:
 		_engine.unit_size = 14.0 if mine else 6.0
 		if _wrecked and _engine.playing:
 			_engine.stop()
+		if _tyres:
+			# nothing at walking pace, then louder and higher with the speed; on a wet street the water hisses
+			var roll: float = 0.0 if _wrecked else pow(clamp((v - 1.0) / 15.0, 0.0, 1.4), 1.2)
+			var wet: float = get_tree().current_scene.get("wet") if roll > 0.0 else 0.0
+			if roll < 0.004:
+				if _tyres.playing:
+					_tyres.stop()
+			else:
+				if not _tyres.playing:
+					_tyres.play(randf() * 3.5)
+				var heavy := 3.0 if kind in ["bus", "truck", "lorry"] else (-5.0 if kind == "motoboy" else 0.0)
+				var tyre_db: float = linear_to_db(roll) + Tune.tyre_db + heavy + 4.0 * wet \
+						+ (Tune.tyre_driving_db if mine else 0.0) - (RADIO_DUCK_DB * 0.5 if mine and radio_on else 0.0)
+				_tyres.volume_db = lerp(_tyres.volume_db, tyre_db, min(1.0, delta * 5.0))
+				_tyres.pitch_scale = 0.72 + minf(v, 40.0) / 42.0 + 0.2 * wet      # (a vehicle put somewhere else 'moved' at any speed)
+				_tyres.unit_size = 11.0 if mine else 5.0
 	if _reel and driver_peer != 0:
 		_reel.rotate_object_local(Vector3.RIGHT, -delta * 9.0)
 	if _wheels.is_empty() or moved.length() < 0.0005 or moved.length() > 5.0:
@@ -1518,6 +1561,8 @@ func _sleep(on: bool) -> void:
 			_engine.stop()
 		elif not _engine.playing:
 			_engine.play()
+	if _tyres and on:
+		_tyres.stop()
 
 
 func settle_now() -> void:
