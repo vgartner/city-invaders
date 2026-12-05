@@ -83,9 +83,109 @@ func _ready() -> void:
 	cfg.add_property(NodePath(".:position"))
 	cfg.add_property(NodePath(".:rotation"))
 	cfg.add_property(NodePath(".:_hp"))          # the driver's HUD shows the vehicle's state
+	cfg.add_property(NodePath(".:lamps"))
 	sync.replication_config = cfg
 	add_child(sync)
 	set_physics_process(multiplayer.is_server())
+
+
+## The lamps a vehicle shows, set by the server and seen by every peer: its
+## brake lights (slowing down or held at a stop), an indicator before a turn
+## at a junction, both of them - the hazard lights - for a while after it was
+## hit, the reversing lights of a driven one. The fleet's cars have a node
+## for each lamp (tools/assets/split_car_lamps.py): its material gets an
+## emission of its own while it is on. After dark the headlamps are on and
+## the brake lights glow as tail lamps.
+const LAMP_LEFT := 1
+const LAMP_RIGHT := 2
+const LAMP_HAZARD := 3
+const LAMP_BRAKE := 4
+const LAMP_REVERSE := 8
+const LAMP_ROLES := ["lamp_brake", "lamp_reverse", "lamp_head", "lamp_ind_l", "lamp_ind_r"]
+const BLINK_MS := 760                 # an indicator's on and off
+const SIGNAL_M := 32.0                # it comes on this far before the junction
+const HAZARD_MS := 12000              # hazard lights after a bump
+const STUN_MS := 4500                 # and how long the driver stays put
+var lamps := 0
+var _lamp_nodes := {}                 # role -> MeshInstance3D
+var _lamp_state := -1
+var _hazard_until := 0
+var _stun_until := 0
+var _planned: Variant = null          # the way out of the next junction, picked ahead: [edge, forward]
+var _turn_bits := 0
+var _turn_hold := 0.0
+static var _lamp_mats := {}           # "<material id>:<level>" -> the lit material
+
+
+func _show_lamps() -> void:
+	if _lamp_nodes.is_empty():
+		return
+	var night: bool = get_tree().current_scene.get("night") == true and not _wrecked
+	var state := 0 if _wrecked else (lamps & (LAMP_BRAKE | LAMP_REVERSE))
+	if not _wrecked and (Time.get_ticks_msec() % BLINK_MS) < BLINK_MS / 2:
+		state |= lamps & LAMP_HAZARD
+	if night:
+		state |= 16
+	if state == _lamp_state:
+		return
+	_lamp_state = state
+	_lamp("lamp_brake", 12.0 if state & LAMP_BRAKE else (1.6 if night else 0.0))
+	_lamp("lamp_reverse", 7.0 if state & LAMP_REVERSE else 0.0)
+	_lamp("lamp_ind_l", 14.0 if state & LAMP_LEFT else 0.0)
+	_lamp("lamp_ind_r", 14.0 if state & LAMP_RIGHT else 0.0)
+	_lamp("lamp_head", 8.0 if night else 0.0)
+
+
+func _lamp(role: String, level: float) -> void:
+	var mi: MeshInstance3D = _lamp_nodes.get(role)
+	if mi == null:
+		return
+	if level <= 0.0:
+		mi.material_override = null
+		return
+	var base := mi.mesh.surface_get_material(0) as BaseMaterial3D
+	if base == null:
+		return
+	var key := "%d:%.1f" % [base.get_instance_id(), level]
+	if not _lamp_mats.has(key):
+		var m := base.duplicate() as BaseMaterial3D
+		m.emission_enabled = true
+		m.emission = Color.WHITE
+		m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+		m.emission_energy_multiplier = level
+		_lamp_mats[key] = m
+	mi.material_override = _lamp_mats[key]
+
+
+## Server: hit by another vehicle - hazard lights on, the driver stays put a moment.
+func alarm() -> void:
+	var now := Time.get_ticks_msec()
+	_hazard_until = now + HAZARD_MS
+	_stun_until = now + STUN_MS
+
+
+## Server: the way out of the junction ahead, picked before the car is there,
+## and the indicator that goes with it (none where the street only bends).
+func _plan_turn() -> void:
+	_turn_bits = 0
+	var options: Array = graph["out"].get(_node, [])
+	if options.is_empty() or _path.size() < 2:
+		_planned = []
+		return
+	var route: Variant = _bus_pick(options)
+	_planned = route if route != null else options.pick_random()
+	if options.size() < 2:
+		return
+	var pts: Array = graph["edges"][_planned[0]]["pts"]
+	var n := pts.size()
+	var a: Array = pts[0] if _planned[1] else pts[n - 1]
+	var b: Array = pts[mini(2, n - 1)] if _planned[1] else pts[maxi(n - 3, 0)]
+	var out := Vector2(b[0] - a[0], b[1] - a[1]).normalized()
+	var k := _path.size()
+	var into := Vector2(_path[k - 1].x - _path[k - 2].x, _path[k - 1].z - _path[k - 2].z).normalized()
+	var cross := into.x * out.y - into.y * out.x
+	if into.dot(out) < 0.8 and absf(cross) > 0.35:
+		_turn_bits = LAMP_RIGHT if cross > 0.0 else LAMP_LEFT
 
 
 ## After dark: one beam ahead of the vehicle (no shadow, fading out with
@@ -111,7 +211,7 @@ func _headlights(box: AABB) -> void:
 	var front := c.z - box.size.z / 2.0
 	var y: float = box.position.y + minf(box.size.y * 0.42, 0.95)
 	var side: float = 0.0 if kind == "motoboy" else box.size.x * 0.36
-	for sx in ([0.0] if kind == "motoboy" else [-1.0, 1.0]):
+	for sx in ([] if _lamp_nodes.has("lamp_head") else [0.0] if kind == "motoboy" else [-1.0, 1.0]):
 		var lamp := MeshInstance3D.new()
 		lamp.mesh = _beam_mesh
 		lamp.material_override = _beam_mat
@@ -125,7 +225,7 @@ func _headlights(box: AABB) -> void:
 		_tail_mat.albedo_color = Color(1.0, 0.12, 0.08)
 		_tail_mat.emission = Color(1.0, 0.08, 0.05)
 		_tail_mat.emission_energy_multiplier = 3.5
-	for sx in ([0.0] if kind == "motoboy" else [-1.0, 1.0]):
+	for sx in ([] if _lamp_nodes.has("lamp_brake") else [0.0] if kind == "motoboy" else [-1.0, 1.0]):
 		var tail := MeshInstance3D.new()
 		tail.mesh = _beam_mesh
 		tail.material_override = _tail_mat
@@ -192,6 +292,10 @@ func _build_visual() -> void:
 	_cruise = KINDS[kind]["speed"]
 	var model: Node3D = (load(path) as PackedScene).instantiate()
 	add_child(model)
+	for role in LAMP_ROLES:
+		var lamp := model.find_child(role, true, false) as MeshInstance3D
+		if lamp != null:
+			_lamp_nodes[role] = lamp
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).visibility_range_end = 160.0      # far traffic isn't drawn
 		(mi as MeshInstance3D).visibility_range_end_margin = 10.0
@@ -701,6 +805,7 @@ func _process(delta: float) -> void:
 		var top := 2.2 if kind == "horse" else 1.5      # a ridden horse at full tilt: a fast canter
 		_anim.speed_scale = clamp(v / gait, 0.3, top) if clip != KINDS[kind]["stop_clip"] else 1.0
 		return
+	_show_lamps()
 	if _engine:
 		var v: float = moved.length() / max(delta, 1e-4)
 		_engine.pitch_scale = lerp(_engine.pitch_scale, _engine_base * (1.0 + clamp(v / 20.0, 0.0, 1.2)), min(1.0, delta * 3.0))
@@ -748,6 +853,7 @@ func _follow(edge_idx: int, forward: bool) -> void:
 		var dir := (q - p).normalized()
 		_path.append(p + dir.cross(Vector3.UP) * off)
 	_i = 1
+	_planned = null
 
 
 ## Ground height carried by a road point ([x, z, y]; flat maps have no y).
@@ -852,8 +958,13 @@ func _next_edge() -> void:
 	if options.is_empty():
 		_enter_from_edge()   # left the map: come back in from another border street
 		return
-	var route: Variant = _bus_pick(options)
-	var pick: Array = route if route != null else options.pick_random()
+	var pick: Array
+	if _planned is Array and not (_planned as Array).is_empty():
+		pick = _planned                    # as indicated on the way here
+	else:
+		var route: Variant = _bus_pick(options)
+		pick = route if route != null else options.pick_random()
+	_turn_hold = 1.6                       # the indicator stays on through the turn
 	_follow(pick[0], pick[1])
 
 
@@ -861,12 +972,17 @@ func _physics_process(delta: float) -> void:
 	if driver_peer != 0:
 		_drive(delta)
 		return
+	var now := Time.get_ticks_msec()
+	var hazard := LAMP_HAZARD if now < _hazard_until else 0
 	if _shove != Vector3.ZERO:
+		lamps = hazard
 		_apply_shove(delta)
 		return
 	if _path.size() < 2:
+		lamps = hazard
 		return
 	if _bus_at_stop(delta):
+		lamps = LAMP_BRAKE | LAMP_RIGHT        # at the kerb, about to pull out
 		return
 	var target := _path[min(_i, _path.size() - 1)]
 	var to := target - global_position
@@ -891,7 +1007,20 @@ func _physics_process(delta: float) -> void:
 	if _yield_cd <= 0.0:
 		_yield_cd = 0.25
 		_yielding = _someone_on_zebra_ahead()
-	var want := _cruise if not blocked and not _yielding else 0.0
+	var want := _cruise if not blocked and not _yielding and now >= _stun_until else 0.0
+	# the indicator: the way out of the junction is picked SIGNAL_M before it
+	if _planned == null and _path.size() - _i <= 4:
+		var left := to.length()
+		for k in range(_i, _path.size() - 1):
+			left += _path[k].distance_to(_path[k + 1])
+		if left < SIGNAL_M:
+			_plan_turn()
+	if _turn_hold > 0.0:
+		_turn_hold -= delta
+		if _turn_hold <= 0.0 and _planned == null:
+			_turn_bits = 0
+	lamps = hazard | (0 if hazard != 0 else _turn_bits) \
+			| (LAMP_BRAKE if want < _speed - 0.3 or (want == 0.0 and _speed < 0.3 and occupied) else 0)
 	_speed = move_toward(_speed, want, (4.0 if want > _speed else 12.0) * delta)
 	var dir := to.normalized()
 	global_position += dir * _speed * delta
@@ -949,6 +1078,7 @@ func release() -> void:
 	driver_peer = 0
 	_speed = 0.0
 	_input = Vector3.ZERO
+	lamps = 0
 	collision_mask = 0
 	set_driven.rpc(0)
 
@@ -1049,6 +1179,9 @@ func _drive(delta: float) -> void:
 		_speed = move_toward(_speed, 0.0, 1.5 * delta)
 	if _input.z > 0.5:
 		_speed = move_toward(_speed, 0.0, 14.0 * delta)
+	lamps = (LAMP_BRAKE if _input.z > 0.5 or (_input.x < -0.1 and _speed > 0.5) else 0) \
+			| (LAMP_REVERSE if _speed < -0.3 else 0) \
+			| (LAMP_HAZARD if Time.get_ticks_msec() < _hazard_until else 0)
 	var wheelbase: float = max(_length * 0.6, 1.0)
 	# less lock at speed, like a real car (and far easier to hold a lane)
 	var lock: float = spec[2] * lerp(1.0, 0.5, clamp(abs(_speed) / top, 0.0, 1.0))
@@ -1118,6 +1251,8 @@ func _ram(other: Node, driver: Node3D) -> void:
 	var ratio := mine / theirs
 	var v: float = abs(_speed)
 	var fwd: Vector3 = Vector3(-sin(rotation.y), 0, -cos(rotation.y)) * signf(_speed)
+	if other.has_method("alarm") and v > 1.5:
+		other.alarm()
 	if ratio >= 3.0 and theirs < 1.0:
 		# a bicycle / motorbike / horse under a car or bus: rider down, machine wrecked
 		other.apply_damage(int(v * 6.0 * ratio), driver)

@@ -337,6 +337,13 @@ A repair shop builds a Porongo for a core and a circuit.
 - Traffic with drivers: cars, buses, Charrua fuel tankers (explode when shot
   to pieces), Fruki delivery trucks (the big tractor-trailer on avenues), motorcycle couriers, cyclists, horsemen; shoot a vehicle and its
   driver bails out
+- The cars' lamps work: brake lights when one slows down or waits, an
+  indicator from 32 m before the junction where it turns (the way out is
+  picked ahead), hazard lights for 12 s after another vehicle hits it - its
+  driver stays put for a few seconds first - and, on the one you drive,
+  brake and reversing lights. After dark the headlamps and tail lamps are on.
+  (The fleet's 22 cars; buses, trucks and the fallback cars have the night
+  lamps only.)
 - Landmarks of the Centro Histórico (Porto Alegre): the Theatro São Pedro,
   the Casa de Cultura Mario Quintana, the MARGS, the Memorial do RS, the
   Chalé da Praça XV, and on Praça da Matriz the Catedral Metropolitana and

@@ -103,6 +103,13 @@ reads `main.night` as it is built: the street lamps' lights (`props.gd`
 `_lamp_light`) and the headlights (`car.gd` `_headlights`), both in the
 group `night_lights`.
 
+Vehicle lamps: `car.gd` `lamps` is a bit field the server sets and the
+synchronizer carries (left / right indicator, brake, reverse; both
+indicators are the hazard lights); every peer lights the model's `lamp_*`
+nodes from it in `_show_lamps` (a lit material per base material and level,
+shared). The AI picks its way out of a junction `SIGNAL_M` before it
+(`_plan_turn`) so that it can indicate; `alarm()` is the bump.
+
 Clouds and weather: `main._setup_clouds` adds one quad pinned to the far
 plane with `shaders/clouds.gdshader` - a drifting sheet of cloud read from a
 noise texture along the view's ray, drawn over the sky and behind the city

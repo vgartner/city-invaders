@@ -88,6 +88,7 @@ between tracks; the in-place fixes need each track's own), `gait.py`,
 - `tools/assets/arm_swing.py` – stronger arm swing in `sprint`
 - `tools/assets/fix_cyclist_crank.py` – cyclists pedalling backwards
 - `tools/assets/fix_car_lamps.py [--write]` – the traffic fleet (`assets/common/cars/car_*.glb`): seats tail lamps and headlamps, with their housings, on the body where they were modelled hanging past a rounded corner or the boot lid; a fixed file is marked and skipped
+- `tools/assets/split_car_lamps.py [--write]` – the traffic fleet, after `fix_car_lamps.py`: takes `lights_front` / `lights_rear` apart into `lamp_brake`, `lamp_reverse`, `lamp_head`, `lamp_ind_l`, `lamp_ind_r` (told by their colour in the car's atlas), the nodes `car.gd` lights one by one. After changing a `.glb` that Godot failed to import once, delete its `.import` file: an import marked `valid=false` is not tried again
 - `tools/assets/team_shirts.py <ped.glb> gremio|inter <out.glb>` – a fan in club colours
 
 ### Vehicles (`cars/`, `buses/`, `trucks/`, `motoboys/`, `cyclists/`, `horses/`)
