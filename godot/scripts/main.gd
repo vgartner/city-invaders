@@ -384,6 +384,34 @@ func _setup_environment() -> void:
 	apply_graphics()
 
 
+## Night: how far a robot or drone sees a player, as a share of its sight.
+## In the dark between the lamps a player is seen from NIGHT_SIGHT of the
+## distance; the torch, a lit street lamp within LAMP_LIT_M, a shot (for a
+## moment) or a vehicle's headlights show the player as by day.
+const NIGHT_SIGHT := 0.4
+const LAMP_LIT_M := 12.0
+var _under_lamp := {}        # player instance id -> [msec of the check, under a lit lamp]
+func visibility(p: Node3D) -> float:
+	if not night:
+		return 1.0
+	var now := Time.get_ticks_msec()
+	if p.get("torch_on") or p.get("vehicle") != null or now < int(p.get("lit_until_ms")):
+		return 1.0
+	var e: Array = _under_lamp.get(p.get_instance_id(), [-1000, false])
+	if now - int(e[0]) > 300:            # the lamps are many: looked at a few times a second
+		var under := false
+		var at := p.global_position
+		for l in get_tree().get_nodes_in_group("night_lights"):
+			if l is OmniLight3D and (l as Node3D).is_visible_in_tree():
+				var q: Vector3 = (l as Node3D).global_position
+				if Vector2(q.x - at.x, q.z - at.z).length_squared() < LAMP_LIT_M * LAMP_LIT_M and absf(q.y - at.y) < 12.0:
+					under = true
+					break
+		e = [now, under]
+		_under_lamp[p.get_instance_id()] = e
+	return 1.0 if e[1] else NIGHT_SIGHT
+
+
 var _env: Environment
 var _sky_mat: ProceduralSkyMaterial
 var _stars: ImageTexture

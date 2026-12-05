@@ -151,7 +151,7 @@ func _ground_below(p: Vector3) -> float:
 
 
 func _sees(p: Node3D) -> bool:
-	if global_position.distance_to(p.global_position) > SIGHT:
+	if global_position.distance_to(p.global_position) > SIGHT * get_tree().current_scene.visibility(p):   # (night: main.visibility)
 		return false
 	var q := PhysicsRayQueryParameters3D.create(global_position, p.global_position + Vector3(0, 1.5, 0), 1 | ROOF_MASK)
 	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()

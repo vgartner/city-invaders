@@ -1122,3 +1122,13 @@ a sole visible instance at the same resolution, map, camera and population,
 especially in a dense grove, on lower graphics presets and across tile
 boundaries. More triangles and cutout foliage can raise GPU/shadow costs.
 The reproducible before/after visual scene is described in ASSETS.md.
+
+## Night phases
+
+Centro, day against night at the same four street spots, two runs each
+(one other game window open on the machine, so the absolute numbers are
+low): the street with the most lamps in view 62-68 fps by day and 56-62 at
+night (about 10% less); the other three spots within the noise of the runs
+(30-67 by day, 41-67 at night). The lamps' lights cast no shadow and fade
+out 55-75 m from the camera; hiding them all gave back 49 -> 57 fps at one
+spot in an earlier, noisier run.

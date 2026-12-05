@@ -120,6 +120,21 @@ var _torch: SpotLight3D
 func set_torch(on: bool) -> void:
 	if _torch:
 		_torch.visible = on
+
+
+## The player's own torch, on every other peer (the server's robots see by it).
+@rpc("authority", "call_remote", "reliable")
+func torch_state(on: bool) -> void:
+	set_torch(on)
+
+
+## What gives a player away in the dark (main.visibility): the torch, and
+## for SHOT_LIT_MS after it a shot's flash and bang (the server's clock).
+const SHOT_LIT_MS := 2500
+var lit_until_ms := 0
+var torch_on: bool:
+	get:
+		return _torch != null and _torch.visible
 const Hud := preload("res://scripts/hud.gd")
 var _hud: Control
 var _damage_flash: ColorRect
@@ -617,6 +632,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and Settings.is_event(event, "torch") \
 			and get_tree().current_scene.get("night") and not design:
 		_torch.visible = not _torch.visible
+		torch_state.rpc(_torch.visible)
 		get_viewport().set_input_as_handled()
 		return
 	if design and _design_mouse(event):
@@ -1806,6 +1822,8 @@ static func shot_mask() -> int:
 
 @rpc("any_peer", "call_local", "reliable")
 func server_shoot(origin: Vector3, dir: Vector3, w: String = "pistol") -> void:
+	if w != "espeto":                     # a blade makes no flash
+		lit_until_ms = Time.get_ticks_msec() + SHOT_LIT_MS
 	if not multiplayer.is_server():
 		return
 	var melee := MELEE.has(w)

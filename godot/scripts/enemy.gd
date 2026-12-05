@@ -928,7 +928,7 @@ func _spot_player() -> Node3D:
 			continue
 		var to: Vector3 = p.global_position - global_position
 		var d := to.length()
-		if d > Tune.robot_sight_m:
+		if d > Tune.robot_sight_m * get_tree().current_scene.visibility(p):       # (at night: less, of a player in the dark)
 			continue
 		var flat := Vector3(to.x, 0, to.z).normalized()
 		var in_cone := d < NEAR_SENSE or fwd.dot(flat) > cos(deg_to_rad(VIEW_CONE_DEG / 2.0))

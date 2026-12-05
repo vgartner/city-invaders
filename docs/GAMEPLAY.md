@@ -83,8 +83,16 @@ city is:
 - your **torch** (L turns it off and on): a beam where you look, which the
   other players see too.
 
-Robots' eyes and the antenna's warning lamp glow as they do by day. The
-robots see as well at night as by day.
+Robots' eyes and the antenna's warning lamp glow as they do by day.
+
+**The dark hides you.** At night a robot or a drone sees a player in the
+dark from 40% of its sight only (16 m instead of 40 on Normal;
+`main.visibility`). What gives you away, at the full distance: the torch,
+standing within 12 m of a lit street lamp, a shot (for 2.5 s; the espeto
+makes no flash) and driving a vehicle. So: torch off, keep between the
+lamps - or shoot the lamps out - and a robot that was chasing you loses you
+after a few seconds. Robots that hunt (the director sends them towards the
+players) still come your way; they open fire once they see you.
 
 Vehicles: the heavier one wins a crash - a bus shoves a car aside and runs
 over bicycles, motorbikes and horses (their riders are thrown off).
