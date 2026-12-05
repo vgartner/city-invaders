@@ -421,10 +421,11 @@ A repair shop builds a Porongo for a core and a circuit.
   players stay inside their fence: from a robot they run to the far side of
   the field; the
   children are never harmed and robots leave them alone
-- Cars stop before a zebra crossing someone is on; the crossings are where
-  OpenStreetMap has them
-- People out for a walk keep to the pavements and cross at the zebras and
-  at the corners; a street with neither near is crossed where they are.
+- Cars stop before a zebra crossing someone waits at or walks over; the
+  zebras are where OpenStreetMap has them
+- People out for a walk keep to the pavements and cross at the zebras, at
+  the corners and, in a long block, at a spot in its middle. At the kerb
+  they look first and wait for a gap in the traffic (a few seconds at most).
   Running from a robot they go straight across. A driver honks at someone
   in the way, who steps off to the nearest pavement on that side
 - Enterable buildings: Farmácias São João (Ed. Missões), Cine Imperial on the

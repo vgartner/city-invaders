@@ -1127,22 +1127,26 @@ func _baked(id: String, root_id: int, nm: NavigationMesh, t1: int, went: Vector2
 
 
 ## The pedestrians' map: people out for a walk keep to the pavements and
-## cross at the zebras; whoever runs from a robot, and the robots, go by the
-## world's map, straight across. It is a second navigation map with the
-## tile's same mesh in two regions - the polygons over the carriageway cost
-## PED_ROAD_COST times their length, the rest their length - and a link over
-## every zebra crossing at plain cost and over every arm of a junction at
-## PED_CORNER_COST (OpenStreetMap marks few zebras: people cross at the
-## corners), so a path along the pavement and over a crossing is the cheap
-## one and a street with neither near is still crossed. A polygon that lies over both (the mesh does not follow the
-## kerb) is cut into triangles round its middle, each sorted by its own.
-## A few polygons a frame (PED_FRAME_MS).
-const PED_ROAD_COST := 12.0      # a zebra within some 40 m along the street is worth the way round
+## cross at the crossings; whoever runs from a robot, and the robots, go by
+## the world's map, straight across. It is a second navigation map with the
+## tile's polygons that are not over the carriageway, and a link wherever a
+## street is crossed: over every zebra at plain cost, across every arm of a
+## junction at PED_CORNER_COST (OpenStreetMap marks few zebras: people cross
+## at the corners) and every PED_MID_M along a street with no other. A
+## polygon the kerb crosses (the mesh does not follow it) is cut along it.
+## A few polygons a frame (PED_FRAME_MS). docs/OPEN_WORLD.md has the why.
+const PED_ROAD_COST := 12.0      # the carriageway, where it is in the map at all (a map with hardly a pavement)
 const PED_CORNER_COST := 3.0     # an unmarked crossing at a corner: dearer than a zebra, far cheaper than mid-block
+const PED_MID_COST := 5.0        # an unmarked crossing in the middle of a long block
+const PED_MID_M := 45.0          # ... one every this far along a street with no other
+const PED_FEW_PAVEMENTS := 0.2   # under this share of the mesh on the pavements, the carriageway stays in the map
 const CORNER_IN_M := 7.0         # from the junction's middle to where people cross its arm
-const CORNER_CLEAR_M := 12.0     # no corner crossing this near a zebra or another one
+const CORNER_CLEAR_M := 12.0     # no corner crossing this near a zebra or another one of the same street ...
+const CORNER_SAME_M := 4.0       # ... which is one no further than this to the side of the street's line
 const PED_FRAME_MS := 1.5
-const ZEBRA_REACH_M := [4.0, 6.0, 8.0, 11.0, 14.0, 17.0]     # from the crossing's middle to a kerb
+const PED_CELL_M := 3.5          # the cells a polygon over the kerb is cut into: about this size
+const KERB_FROM_M := 3.0         # from a crossing's middle to its kerbs: looked for from here ...
+const KERB_TO_M := 17.0          # ... to here
 var ped_map := RID()
 
 func _ped_map() -> RID:
@@ -1166,14 +1170,21 @@ func ped_at(p: Vector3) -> bool:
 ## A crossing in the pedestrians' map: a link from kerb to kerb through
 ## `c`, `across` the street, walked at `cost` times its length. False when
 ## no pavement is found on one side.
-func _ped_link(root: Node3D, map: RID, c: Vector2, across: Vector2, cost: float) -> bool:
+func _ped_link(root: Node3D, map: RID, c: Vector2, across: Vector2, cost: float, walk: RID) -> bool:
 	var ends: Array[Vector3] = []
 	for side: float in [1.0, -1.0]:
-		for d: float in ZEBRA_REACH_M:
+		var d := KERB_FROM_M
+		while d <= KERB_TO_M:
+			# on the pavement, and in a polygon of the pavements' region: the mesh
+			# is cut coarsely along the kerb, and a link that ends in a polygon of
+			# the carriageway's is itself weighed as carriageway by the path
+			# search (its estimate of the way left is multiplied by the region's
+			# cost) - people then crossed beside the zebra, not over it
 			var q := _on_mesh(map, c + across * d * side)
-			if q != Vector3.INF and not main.on_carriageway(q):
+			if q != Vector3.INF and not main.on_carriageway(q) and NavigationServer3D.map_get_closest_point_owner(map, q) == walk:
 				ends.append(q)
 				break
+			d += 0.75
 	if ends.size() < 2:
 		return false
 	var link := NavigationLink3D.new()
@@ -1183,6 +1194,51 @@ func _ped_link(root: Node3D, map: RID, c: Vector2, across: Vector2, cost: float)
 	link.set_global_start_position(ends[0])
 	link.set_global_end_position(ends[1])
 	return true
+
+
+## Where the kerb crosses the line from `from` to `to`: the parts of it (0..1)
+## at which the ground changes between carriageway and not, in order. Looked
+## for every KERB_STEP_M and then halved in on; a change within KERB_SNAP_M
+## of an end is that end (no sliver of a cell).
+const KERB_STEP_M := 1.25
+const KERB_SNAP_M := 0.3
+func _kerb_stops(from: Vector3, to: Vector3, from_road: bool) -> Array:
+	var out := []
+	var length := from.distance_to(to)
+	var steps := maxi(1, ceili(length / KERB_STEP_M))
+	var was := from_road
+	for k in range(1, steps + 1):
+		var t := float(k) / steps
+		var now: bool = main.on_carriageway(from.lerp(to, t))
+		if now == was:
+			continue
+		var lo := float(k - 1) / steps
+		var hi := t
+		for i in 4:
+			var m := (lo + hi) * 0.5
+			if main.on_carriageway(from.lerp(to, m)) == was:
+				lo = m
+			else:
+				hi = m
+		var at := (lo + hi) * 0.5
+		if at * length < KERB_SNAP_M:
+			at = 0.0
+		elif (1.0 - at) * length < KERB_SNAP_M:
+			at = 1.0
+		out.append(at)
+		was = now
+	return out
+
+
+## The kerb crosses the edge from `a` to `b` of the walkable mesh: part of it
+## lies over the carriageway and part does not.
+func _kerb_crosses(a: Vector3, b: Vector3) -> bool:
+	var steps := maxi(2, ceili(a.distance_to(b) / 1.2))
+	var first: bool = main.on_carriageway(a.lerp(b, 0.5 / steps))
+	for k in range(1, steps):
+		if main.on_carriageway(a.lerp(b, (k + 0.5) / steps)) != first:
+			return true
+	return false
 
 
 ## The point `dist` along a street's line ([x, z, ...] points) from its
@@ -1212,9 +1268,10 @@ func _ped_build(id: String, root: Node3D, nm: NavigationMesh) -> void:
 	var t0 := Time.get_ticks_usec()
 	var map := _ped_map()
 	var verts := nm.get_vertices()
-	var extra := PackedVector3Array()           # the middles of the polygons cut up
+	var extra: Array[Vector3] = []              # the corners of the cells the cut-up polygons are made of
 	var walk: Array[PackedInt32Array] = []
 	var road: Array[PackedInt32Array] = []
+	var edge_mixed := {}                        # Vector2i(lower, higher vertex) -> the kerb crosses that edge
 	var tick := Time.get_ticks_usec()
 	for i in nm.get_polygon_count():
 		if Time.get_ticks_usec() - tick > PED_FRAME_MS * 1000.0:
@@ -1223,31 +1280,88 @@ func _ped_build(id: String, root: Node3D, nm: NavigationMesh) -> void:
 				return
 			tick = Time.get_ticks_usec()
 		var poly := nm.get_polygon(i)
+		var n := poly.size()
 		var c := Vector3.ZERO
 		for v in poly:
 			c += verts[v]
-		c /= poly.size()
+		c /= n
 		var on_road: bool = main.on_carriageway(c)
 		var mixed := false
+		var reach := 0.0
 		for v in poly:
-			if main.on_carriageway(c.lerp(verts[v], 0.6)) != on_road:
+			reach = maxf(reach, c.distance_to(verts[v]))
+			if not mixed and main.on_carriageway(c.lerp(verts[v], 0.6)) != on_road:
 				mixed = true
-				break
+		var cut_edge: Array[bool] = []
+		for k in n:
+			var key := Vector2i(mini(poly[k], poly[(k + 1) % n]), maxi(poly[k], poly[(k + 1) % n]))
+			if not edge_mixed.has(key):
+				edge_mixed[key] = _kerb_crosses(verts[key.x], verts[key.y])
+			cut_edge.append(edge_mixed[key])
+			mixed = mixed or edge_mixed[key]
 		if not mixed:
 			(road if on_road else walk).append(poly)
 			continue
-		var ci := verts.size() + extra.size()
-		extra.append(c)
-		for k in poly.size():
-			var a := poly[k]
-			var b := poly[(k + 1) % poly.size()]
-			(road if main.on_carriageway((c + verts[a] + verts[b]) / 3.0) else walk).append(PackedInt32Array([ci, a, b]))
+		if reach < 1.2:
+			walk.append(poly)       # small, and some of it pavement: the pavement's whole
+			continue
+		# cut up along the kerb: rays from the middle to the corners (and, along
+		# an edge the kerb crosses, to a point every PED_CELL_M - the edge
+		# decides, so the polygon over it makes the same points and they stay
+		# joined); each ray is cut where the kerb crosses it, and the cells lie
+		# between two rays from one such cut to the next
+		var ring: Array[Vector3] = []
+		for k in n:
+			var va := poly[k]
+			var vb := poly[(k + 1) % n]
+			ring.append(verts[va])
+			if cut_edge[k]:
+				var parts := clampi(ceili(verts[va].distance_to(verts[vb]) / PED_CELL_M), 1, 8)
+				var lo := verts[mini(va, vb)]
+				var hi := verts[maxi(va, vb)]
+				for j in range(1, parts):
+					ring.append(lo.lerp(hi, float(j) / parts) if va < vb else lo.lerp(hi, float(parts - j) / parts))
+		var stops: Array = []
+		for q in ring:
+			stops.append(_kerb_stops(c, q, on_road))
+		for j in ring.size():
+			var p0 := ring[j]
+			var p1 := ring[(j + 1) % ring.size()]
+			var s0: Array = stops[j]
+			var s1: Array = stops[(j + 1) % ring.size()]
+			for k in maxi(s0.size(), s1.size()) + 1:
+				var cell: Array[Vector3] = []
+				for corner in [[p0, s0, k - 1], [p0, s0, k], [p1, s1, k], [p1, s1, k - 1]]:
+					var st: Array = corner[1]
+					var at: int = corner[2]
+					var t := 0.0 if at < 0 else (float(st[at]) if at < st.size() else 1.0)
+					var q: Vector3 = c if t <= 0.0 else (corner[0] if t >= 1.0 else c.lerp(corner[0], t))
+					if cell.is_empty() or (q.distance_to(cell[-1]) > 0.06 and q.distance_to(cell[0]) > 0.06):
+						cell.append(q)
+				if cell.size() < 3:
+					continue
+				var mid := Vector3.ZERO
+				for q in cell:
+					mid += q
+				mid /= cell.size()
+				var idx := PackedInt32Array()
+				for q in cell:
+					idx.append(verts.size() + extra.size())
+					extra.append(q)
+				(road if main.on_carriageway(mid) else walk).append(idx)
 	var all := verts.duplicate()
-	all.append_array(extra)
+	all.append_array(PackedVector3Array(extra))
 	var probe := Vector3.INF
+	var walk_rid := RID()
+	# the carriageway is left out: the streets are crossed over the links only.
+	# (Kept in at a cost, people crossed beside the zebras all the same - the
+	# path search multiplies its estimate of the way left by the region's cost
+	# and so takes the first way over it finds.) A map with hardly a pavement
+	# keeps it, or nobody could walk anywhere.
+	var with_road := walk.size() < (walk.size() + road.size()) * PED_FEW_PAVEMENTS
 	for part in [[walk, 1.0, "PedWalk"], [road, PED_ROAD_COST, "PedRoad"]]:
 		var polys: Array[PackedInt32Array] = part[0]
-		if polys.is_empty():
+		if polys.is_empty() or (part[2] == "PedRoad" and not with_road):
 			continue
 		var m := NavigationMesh.new()
 		m.cell_size = nm.cell_size
@@ -1265,6 +1379,8 @@ func _ped_build(id: String, root: Node3D, nm: NavigationMesh) -> void:
 		region.travel_cost = part[1]
 		region.set_navigation_map(map)          # before it enters the tree: never the world's map
 		root.add_child(region)
+		if part[2] == "PedWalk":
+			walk_rid = region.get_rid()
 		if probe == Vector3.INF:
 			probe = all[polys[0][0]]
 	# the map takes the regions in on a later sync: the links after it
@@ -1276,6 +1392,7 @@ func _ped_build(id: String, root: Node3D, nm: NavigationMesh) -> void:
 		return
 	var zebras := 0
 	var corners := 0
+	var mids := 0
 	var path := "res://city/%s.roads.json" % id
 	var r: Rect2 = tiles[id]["rect"]
 	if FileAccess.file_exists(path):
@@ -1284,7 +1401,7 @@ func _ped_build(id: String, root: Node3D, nm: NavigationMesh) -> void:
 		for z in tg.get("crossings", []):
 			var c := Vector2(z[0], z[1])
 			marked.append(c)
-			if r.has_point(c) and _ped_link(root, map, c, Vector2(z[2], z[3]), 1.0):
+			if r.has_point(c) and _ped_link(root, map, c, Vector2(z[2], z[3]), 1.0, walk_rid):
 				zebras += 1
 		# and at the corners: across every street that meets two others or
 		# more, a little way in from the junction (where no zebra is near)
@@ -1303,16 +1420,50 @@ func _ped_build(id: String, root: Node3D, nm: NavigationMesh) -> void:
 						return
 					tick = Time.get_ticks_usec()
 				var at := _along(pts, CORNER_IN_M, from_end)
-				if at.is_empty() or not r.has_point(at[0]) or marked.any(func(m: Vector2) -> bool: return m.distance_to(at[0]) < CORNER_CLEAR_M):
+				if at.is_empty() or not r.has_point(at[0]):
 					continue
-				if _ped_link(root, map, at[0], (at[1] as Vector2).orthogonal(), PED_CORNER_COST):
+				# (a crossing of this same street near: the junction's other arms
+				# have their own, some 10 m from this one)
+				var here: Vector2 = at[0]
+				var across: Vector2 = (at[1] as Vector2).orthogonal()
+				if marked.any(func(m: Vector2) -> bool:
+						return m.distance_to(here) < CORNER_CLEAR_M and absf((m - here).dot(across)) < CORNER_SAME_M):
+					continue
+				if _ped_link(root, map, here, across, PED_CORNER_COST, walk_rid):
 					corners += 1
 					marked.append(at[0])
+		# and along a street with no crossing for a long way, one every
+		# PED_MID_M: no block is left without a way over
+		for e in tg.get("edges", []):
+			var pts: Array = e.get("pts", [])
+			var total := 0.0
+			for k in range(1, pts.size()):
+				total += Vector2(pts[k - 1][0], pts[k - 1][1]).distance_to(Vector2(pts[k][0], pts[k][1]))
+			for from_end in [false, true]:
+				var d := PED_MID_M
+				while d <= total * 0.5:
+					if Time.get_ticks_usec() - tick > PED_FRAME_MS * 1000.0:
+						await get_tree().physics_frame
+						if not is_instance_valid(root) or not tiles.has(id) or tiles[id]["node"] != root:
+							return
+						tick = Time.get_ticks_usec()
+					var at := _along(pts, d, from_end)
+					d += PED_MID_M
+					if at.is_empty() or not r.has_point(at[0]):
+						continue
+					var here: Vector2 = at[0]
+					var across: Vector2 = (at[1] as Vector2).orthogonal()
+					if marked.any(func(m: Vector2) -> bool:
+							return m.distance_to(here) < PED_MID_M * 0.6 and absf((m - here).dot(across)) < CORNER_SAME_M):
+						continue
+					if _ped_link(root, map, here, across, PED_MID_COST, walk_rid):
+						mids += 1
+						marked.append(here)
 	var n: int = await _link(root, r, true)
 	if not is_instance_valid(root) or not tiles.has(id) or tiles[id]["node"] != root:
 		return
 	tiles[id]["ped"] = true
-	_note(id, "the pedestrians' map: %d polygons on the pavements, %d on the carriageway (%d cut up), %d zebra links, %d corner links, %d across the edge (a few a frame)" % [walk.size(), road.size(), extra.size(), zebras, corners, n], t0)
+	_note(id, "the pedestrians' map: %d polygons on the pavements, %d on the carriageway (%d corners of cells cut along the kerb), %d zebra links, %d corner links, %d mid-block, %d across the edge (a few a frame)" % [walk.size(), road.size(), extra.size(), zebras, corners, mids, n], t0)
 
 
 ## Server: who and what a tile brings - passers-by, an officer on patrol, the vendors at its stalls, the people

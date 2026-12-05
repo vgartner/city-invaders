@@ -1850,7 +1850,10 @@ func _someone_on_zebra_ahead() -> bool:
 		for group in ["players", "civilians"]:
 			for who in get_tree().get_nodes_in_group(group):
 				var p: Vector3 = (who as Node3D).global_position
-				if Vector2(p.x - at.x, p.z - at.z).length() < 4.0 and absf(p.y - global_position.y) < 3.0 \
+				# (a pedestrian: one waiting at its kerb or walking over it, or anyone
+				# standing in the street there - not who walks past on the pavement)
+				var near := 4.0 if group == "players" else (6.0 if who.crossing else 2.5)
+				if Vector2(p.x - at.x, p.z - at.z).length() < near and absf(p.y - global_position.y) < 3.0 \
 						and (group == "players" or who.is_alive()):
 					return true
 	return false

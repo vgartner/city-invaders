@@ -521,28 +521,55 @@ went from 11 to 2 as they walked on or were taken, the others held 13-17.
 
 **The pedestrians' map** (`open_world.gd`, `_ped_build`; the server's, who
 walks the people). People out for a walk go by a second navigation map
-(`main.ped_map`) with every tile's same mesh in two regions: the polygons
-over the carriageway (a ray down: asphalt, markings, a zebra) cost twelve
-times their length (`PED_ROAD_COST`), the others their length. The baked
-mesh does not follow the kerb, so a polygon that lies over both - one in
-eight - is cut into triangles round its middle and each sorted by its own.
-A link at plain cost lies over every zebra crossing, from pavement to
-pavement, and one at three times its length (`PED_CORNER_COST`) across
-every arm of a junction of three streets or more, 7 m in from its middle
-where no zebra is within 12 m: OpenStreetMap marks few zebras, and people
-cross at corners. The tiles' edges are linked as in the world's map. All
-of it a few polygons a frame after the tile's own navigation (0.5-1.8 s
-for a 250 m tile, 10-13 s for a whole map of 22,000 polygons); until then,
-and for officers, dogs and anyone running from a robot or honked off the
-street, the agent walks by the world's map (`civilian.gd`, `_use_map`). A
-goal for a stroll is not taken on the carriageway.
-Measured on the Centro map, 29 walks of up to 60 m between pavement points:
-by the world's map 462 m of 2,027 m on the carriageway, in stretches of up
-to 58 m (nine over 20 m - along the street); by the pedestrians' 364 m of
-2,298 m, all but two stretches 20 m or less - crossings. In a round on the
-Gasômetro, of the people walking 27 % were on the carriageway before and
-9-13 % after (120 s, about 370 readings each). Robots are not touched: the
-world's map is as it was.
+(`main.ped_map`) that has the pavements only - every polygon of the tile's
+mesh that is not over the carriageway (a ray down: asphalt, markings, a
+zebra) - and a link wherever a street is crossed:
+
+- over every zebra crossing, at plain cost;
+- across every arm of a junction of three streets or more, 7 m in from its
+  middle, at three times its length (`PED_CORNER_COST`) - unless a crossing
+  of that same street is within 12 m. OpenStreetMap marks few zebras, and
+  people cross at corners;
+- every 45 m (`PED_MID_M`) along a street with no other crossing near, at
+  five times its length: no block is left without a way over.
+
+A link runs from pavement to pavement: each end is looked for outwards
+from the crossing's middle until the ground is pavement *and* the polygon
+there is one of the map's. The baked mesh does not follow the kerb, so a
+polygon the kerb crosses is cut along it: rays from its middle to its
+corners (and to a point every 3.5 m along an edge the kerb crosses - the
+edge decides, so the polygon on its other side makes the same points and
+the two stay joined), each ray cut where the ground changes, found every
+1.25 m and halved in on; the cells lie between two rays from one cut to the
+next and are sorted by their middle. The tiles' edges are linked as in the
+world's map. All of it a few polygons a frame after the tile's own
+navigation: 40-55 s for a whole map (22,000 polygons become some 25,000 on
+the pavements; the rays are what takes the time). Until then, and for
+officers, dogs and anyone running from a robot or honked off the street,
+the agent walks by the world's map (`civilian.gd`, `_use_map`). A goal for
+a stroll is not taken on the carriageway. A map with hardly a pavement
+(under a fifth of its mesh, `PED_FEW_PAVEMENTS`) keeps the carriageway in,
+at twelve times its length.
+
+Why the carriageway is left out rather than made dear (it was, until
+December 2026): the path search multiplies its estimate of the way left by
+the cost of the region a polygon is in, so with a dear carriageway it takes
+the first way over the street it finds - people crossed beside the zebra.
+And the first cut (triangles round the polygon's middle) left bits of
+pavement in the carriageway's region, which broke the pavements up and hid
+the links behind dear polygons. Measured on the Centro map, people out for
+a walk within 90 m of a junction, read once a second for 2.5-3 minutes: on
+the carriageway away from any crossing 110-130 readings before; after, 16,
+with 27 on a crossing and 5 waiting at its kerb. Some of those left are
+people on their way back to a pavement after running from a robot; the
+rest were not looked into.
+
+At a link the agent tells the person (`link_reached`, `civilian.gd`
+`_on_crossing`): they stop at the kerb, look, and wait for a gap - no
+moving vehicle that would be at the crossing within 4 s - for 9 s at most.
+A car stops before a zebra someone waits at or walks over (`car.gd`
+`_someone_on_zebra_ahead`; who walks past on the pavement no longer stops
+it). Robots are not touched: the world's map is as it was.
 
 **Street furniture and landmarks**: the test tile has 850 pieces of street
 furniture and nine landmarks and shops - the Mercado Público, the Paço

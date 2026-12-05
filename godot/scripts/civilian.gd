@@ -114,6 +114,7 @@ func _ready() -> void:
 	agent.path_desired_distance = 0.8
 	agent.target_desired_distance = 1.0
 	add_child(agent)
+	agent.link_reached.connect(_on_crossing)
 	_last_pos = global_position
 	set_physics_process(multiplayer.is_server())
 
@@ -487,6 +488,8 @@ func _physics_process(delta: float) -> void:
 			rotation.y = lerp_angle(rotation.y, home_yaw, min(1.0, delta * 4.0))
 			move_and_slide()
 			return
+	if crossing and _cross_tick(delta):
+		return
 	# arrived - or the path ended short of an unreachable goal (against a wall)
 	# walking in a group: keep to the leader's side, stop when it stops
 	if state == State.WANDER and is_instance_valid(leader) and leader.state == State.WANDER:
@@ -640,6 +643,77 @@ func _use_map(calm: bool) -> bool:
 ## instead of straight through the traffic. _route holds the remaining
 ## waypoints (near kerb, far kerb) before the real goal.
 var _route: Array = []
+## At a crossing of the pedestrians' map (a zebra, a corner): the kerb they
+## stand at and the one over the street. They look first - and wait for a gap
+## in the traffic, KERB_WAIT_S at most (a car stops before a zebra someone
+## waits at, car.gd; at a corner without one they wait it out).
+const KERB_WAIT_S := 9.0
+const KERB_LOOK_S := 4.0         # a vehicle that would be here within this long is waited for
+var crossing := false            # waiting at a crossing's kerb or walking over it
+var _cross_from := Vector3.ZERO
+var _cross_to := Vector3.ZERO
+var _kerb_wait := 0.0
+var _kerb_cd := 0.0
+var _cross_left := 0.0
+
+func _on_crossing(details: Dictionary) -> void:
+	if state != State.WANDER or dog or police or not details.has("link_exit_position"):
+		return
+	crossing = true
+	_cross_from = details.get("link_entry_position", global_position)
+	_cross_to = details["link_exit_position"]
+	_kerb_wait = KERB_WAIT_S
+	_kerb_cd = 0.0
+	_cross_left = KERB_WAIT_S + _cross_from.distance_to(_cross_to) / 0.8 + 5.0
+
+
+## True while it stands at the kerb.
+func _cross_tick(delta: float) -> bool:
+	_cross_left -= delta
+	if state != State.WANDER or _cross_left <= 0.0 \
+			or Vector2(global_position.x - _cross_to.x, global_position.z - _cross_to.z).length() < 1.2:
+		crossing = false              # over, or off after something else
+		return false
+	if _kerb_wait <= 0.0:
+		return false                  # walking over
+	_kerb_wait -= delta
+	_kerb_cd -= delta
+	if _kerb_cd <= 0.0:
+		_kerb_cd = 0.3
+		if not _traffic_coming():
+			_kerb_wait = 0.0
+			return false
+	velocity.x = 0
+	velocity.z = 0
+	var over := _cross_to - global_position
+	rotation.y = lerp_angle(rotation.y, atan2(-over.x, -over.z), min(1.0, delta * 5.0))
+	move_and_slide()
+	return true
+
+
+## A vehicle on its way to the crossing they are about to walk: moving, the
+## crossing ahead of it and near its line, and there within KERB_LOOK_S.
+func _traffic_coming() -> bool:
+	var mid := (_cross_from + _cross_to) * 0.5
+	var reach := _cross_from.distance_to(_cross_to) * 0.5 + 1.5
+	for v in get_tree().current_scene.traffic_root.get_children():
+		var car := v as Node3D
+		var rel := mid - car.global_position
+		rel.y = 0
+		if rel.length() > 45.0:
+			continue
+		var speed: float = absf(float(car.get("_speed")))
+		if speed < 1.0:
+			continue                  # stopped: for them, or in a queue
+		var fwd := -car.global_transform.basis.z
+		fwd.y = 0
+		fwd = fwd.normalized()
+		var ahead := rel.dot(fwd)
+		if ahead > -2.0 and ahead < maxf(8.0, speed * KERB_LOOK_S) and (rel - fwd * ahead).length() < reach:
+			return true
+	return false
+
+
 func _via_crossing(goal: Vector3) -> void:
 	_route = []
 	if dog or police or state == State.FLEE:

@@ -70,13 +70,15 @@ not as the map editor.
 ## Pedestrians on zebra crossings
 
 Done ([OPEN_WORLD.md](OPEN_WORLD.md), The pedestrians' map): people out for
-a walk go by a navigation map of their own, in which the carriageway costs
-twelve times its length and a link lies over every zebra and across every
-arm of a junction; whoever runs from a robot goes straight across, by the
-world's map. Left: OpenStreetMap marks few zebras, so most crossings are
-the unmarked ones at corners - painting zebras there in the map pipeline
-would make them visible; and people walking as a group still spread onto
-the carriageway beside a narrow pavement.
+a walk go by a navigation map of their own that has the pavements only,
+with a link over every zebra, across every arm of a junction and in the
+middle of a long block; at the kerb they wait for a gap in the traffic, and
+cars stop before a zebra someone waits at. Whoever runs from a robot goes
+straight across, by the world's map. Left: OpenStreetMap marks few zebras,
+so most crossings are the unmarked ones at corners - painting zebras there
+in the map pipeline would make them visible; the map takes 40-55 s to make
+after a round starts (people cross anywhere until then); and people walking
+as a group still spread onto the carriageway beside a narrow pavement.
 
 ## The paving of the Centro
 
