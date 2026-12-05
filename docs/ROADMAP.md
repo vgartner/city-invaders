@@ -116,4 +116,4 @@ tiles and the four maps in the repository are.
 - the Farmácias São João shop front from a real photo; more enterable buildings
 - more cities of the interior (Lajeado, Santa Cruz do Sul, Caxias do Sul, Pelotas)
 - a Laçador scan (the UFRGS LDSM laser scan, if its licence allows)
-- weather that changes and rain (clouds and an overcast sky exist: docs/GAMEPLAY.md, "Sky"); a day that passes into night during a round (night phases exist: docs/GAMEPLAY.md, "Night")
+- more weather (clouds, an overcast sky and rain showers with wet streets exist: docs/GAMEPLAY.md, "Sky"; missing: wet sidewalks and walls, splashes, less grip in the wet, wind, storms); a day that passes into night during a round (night phases exist: docs/GAMEPLAY.md, "Night")

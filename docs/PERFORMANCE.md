@@ -12,7 +12,9 @@ robots exist. Two switches make runs comparable:
 - `main.dynamic_resolution = false` and `get_viewport().scaling_3d_scale = 1.0`
   measure at full resolution (otherwise the dynamic resolution hides changes:
   it trades sharpness for frame rate);
-- `player.set_physics_process(false)` after a teleport keeps the camera still.
+- `player.set_physics_process(false)` after a teleport keeps the camera still;
+- `main.set_rain(0)` keeps the round dry: a shower passing by the clock
+  (docs/GAMEPLAY.md, "Sky") adds particles and changes the light.
 
 Measure a change against its baseline back to back in the same session: the
 same machine varies by 10-20% between runs (heat, background load).

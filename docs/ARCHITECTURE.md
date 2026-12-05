@@ -150,6 +150,18 @@ lighter and darker stretches, stains and cracks. The global shader uniform
 `city_wet` (0 dry .. 1, `main.set_wet`) darkens the tar and fills the low
 places with water that mirrors the sky.
 
+Rain (`main._weather_tick`): `main.shower_at(unix time)` says how hard it
+rains and how far the clouds have closed - a pure function of the wall
+clock (blocks of `SHOWER_BLOCK_S`, one in four with a shower), so, like
+the traffic lights, nothing is sent over the network. The tick moves
+`rain` towards it, raises `cloud_cover` over the round's weather in steps
+(`set_night(night, false)` redoes the light), wets and dries the streets,
+keeps one `GPUParticles3D` box of streaks above and ahead of the camera
+(off while a ray up from the camera hits a roof) and plays
+`amb_rain.wav` (`tools/assets/gen_rain.py`). `set_rain` holds an amount
+for tests. Only the asphalt shows the wet so far: sidewalks and walls
+stay as they are.
+
 Street furniture (`props.gd`) makes no network calls of its own: a lamp
 shot out or a bin run over is the scene's call (`main.prop_down`, by the
 tile's id), so it reaches a peer whether or

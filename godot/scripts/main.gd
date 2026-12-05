@@ -272,6 +272,7 @@ func _spawner(n: String, root: Node, fn: Callable) -> MultiplayerSpawner:
 func _process(delta: float) -> void:
 	_dynamic_resolution(delta)
 	_performance_guard(delta)
+	_weather_tick(delta)       # (the weather goes on over a paused world)
 	if get_tree().paused:
 		return                 # no spawning in a paused world (design mode, Esc): they would hang in the air
 	_bubble(delta)
@@ -423,8 +424,124 @@ func _setup_clouds() -> void:
 func set_weather(cover) -> void:
 	if cover is String:
 		cover = {"clear": 0.15, "fair": 0.42, "cloudy": 0.7, "overcast": 1.0}.get(cover, 0.42)
-	cloud_cover = clampf(float(cover), 0.0, 1.0)
-	set_night(night)
+	_weather_base = clampf(float(cover), 0.0, 1.0)
+	cloud_cover = _weather_base
+	set_night(night, false)
+
+
+## Rain. Showers come by the clock: time is cut in blocks of SHOWER_BLOCK_S,
+## one block in four has a shower somewhere in it, and what a moment's rain
+## is follows from the wall clock alone (shower_at) - so every player of a
+## round has the same rain with nothing sent over the network, as with the
+## traffic lights. Before it rains the clouds close; while it does, drops
+## fall round the camera (not under a roof), the rain is heard and the
+## streets get wet (set_wet), and dry again some minutes after.
+## set_rain(0..1) holds one amount instead (0: a dry round); set_rain(-1)
+## gives the clock back its say.
+const SHOWER_BLOCK_S := 600
+var rain := 0.0                  # how hard it rains now
+var _rain_held := -1.0
+var _weather_base := 0.42        # the round's own weather; a shower brings cloud over it
+var _rain_fx: GPUParticles3D
+var _rain_snd: AudioStreamPlayer
+var _roof_cd := 0.0
+var _under_roof := false
+func set_rain(amount: float) -> void:
+	_rain_held = clampf(amount, -1.0, 1.0)
+
+
+## [how hard it rains 0..1, how far the clouds have closed 0..1] at unix time `t`.
+static func shower_at(t: float) -> Array:
+	var h := (int(t / SHOWER_BLOCK_S) * 2654435761) & 0xFFFFFFFF
+	h = (h ^ (h >> 15)) & 0xFFFFFFFF
+	if h % 4 != 0:
+		return [0.0, 0.0]
+	var start := 60.0 + float((h >> 2) % 140)
+	var length := 150.0 + float((h >> 10) % 90)
+	var strength := 0.55 + 0.45 * float((h >> 17) % 100) / 99.0
+	var x := fmod(t, SHOWER_BLOCK_S) - start
+	return [clampf(minf(x / 25.0, (length - x) / 40.0), 0.0, 1.0) * strength,
+			clampf(minf((x + 60.0) / 60.0, (length + 90.0 - x) / 90.0), 0.0, 1.0)]
+
+
+func _weather_tick(delta: float) -> void:
+	var want := _rain_held
+	var gather := 1.0 if _rain_held > 0.0 else 0.0
+	if _rain_held < 0.0:
+		var shower := shower_at(Time.get_unix_time_from_system()) if Tune.showers else [0.0, 0.0]
+		want = shower[0]
+		gather = shower[1]
+	rain = move_toward(rain, want, delta / 4.0)
+	# the street: wet after half a minute of hard rain, dry again in a few minutes
+	if rain > 0.02:
+		set_wet(wet + delta * rain / 25.0)
+	elif wet > 0.0:
+		set_wet(wet - delta / 160.0)
+	var cover := lerpf(_weather_base, 1.0, gather)
+	if absf(cover - cloud_cover) > 0.03 or (cover != cloud_cover and (gather <= 0.0 or gather >= 1.0)):
+		cloud_cover = cover          # (in steps: the sky's colours are not redone every frame)
+		set_night(night, false)
+	if _rain_fx == null:
+		if rain <= 0.0:
+			return
+		_setup_rain()
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	_roof_cd -= delta
+	if _roof_cd <= 0.0:
+		_roof_cd = 0.4
+		var from := cam.global_position
+		_under_roof = not get_world_3d().direct_space_state.intersect_ray(
+				PhysicsRayQueryParameters3D.create(from, from + Vector3(0, 30, 0), 1 | 64)).is_empty()
+	var ahead := -cam.global_transform.basis.z
+	_rain_fx.global_position = cam.global_position + Vector3(ahead.x, 0, ahead.z) * 6.0 + Vector3(0, 9, 0)
+	_rain_fx.amount_ratio = 0.0 if _under_roof else rain
+	_rain_fx.emitting = rain > 0.01 and not _under_roof
+	if rain > 0.01:
+		if not _rain_snd.playing:
+			_rain_snd.play()
+		var db := linear_to_db(rain) - 7.0 - (9.0 if _under_roof else 0.0)
+		_rain_snd.volume_db = lerpf(_rain_snd.volume_db, db, minf(1.0, delta * 3.0))
+	elif _rain_snd.playing:
+		_rain_snd.stop()
+
+
+func _setup_rain() -> void:
+	var fall := ParticleProcessMaterial.new()
+	fall.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	fall.emission_box_extents = Vector3(15, 0.5, 15)
+	fall.direction = Vector3(0.05, -1, 0.03)
+	fall.spread = 1.5
+	fall.initial_velocity_min = 15.0
+	fall.initial_velocity_max = 19.0
+	fall.gravity = Vector3(0, -5, 0)
+	var streak := QuadMesh.new()
+	streak.size = Vector2(0.018, 0.55)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.8, 0.85, 0.92, 0.3)
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y       # upright, turned to the eye
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	streak.material = mat
+	_rain_fx = GPUParticles3D.new()
+	_rain_fx.amount = 2600
+	_rain_fx.lifetime = 0.85
+	_rain_fx.local_coords = false
+	_rain_fx.process_material = fall
+	_rain_fx.draw_pass_1 = streak
+	_rain_fx.visibility_aabb = AABB(Vector3(-22, -24, -22), Vector3(44, 30, 44))
+	_rain_fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_rain_fx.emitting = false
+	add_child(_rain_fx)
+	var loop: AudioStreamWAV = load("res://assets/audio/amb_rain.wav")
+	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	loop.loop_end = loop.data.size() / 2
+	_rain_snd = AudioStreamPlayer.new()
+	_rain_snd.stream = loop
+	_rain_snd.volume_db = -40.0
+	add_child(_rain_snd)
 
 
 ## Night: how far a robot or drone sees a player, as a share of its sight.
@@ -468,7 +585,7 @@ func is_night(id: String) -> bool:
 ## after dark reads `night` as it is built (street lamps in props.gd,
 ## headlights in car.gd) or follows it (the windows: the `city_night` shader
 ## global and open_world._far_lights; the players' torches).
-func set_night(on: bool) -> void:
+func set_night(on: bool, torches := true) -> void:
 	night = on
 	var sun := get_node("Sun") as DirectionalLight3D
 	if on:
@@ -541,8 +658,9 @@ func set_night(on: bool) -> void:
 	RenderingServer.global_shader_parameter_set("city_night", 1.0 if on else 0.0)
 	if is_instance_valid(open_world_node):
 		open_world_node.set("_far_night", -1.0)
-	for p in get_tree().get_nodes_in_group("players"):
-		p.call("set_torch", on)
+	if torches:                      # (not when only the weather changed)
+		for p in get_tree().get_nodes_in_group("players"):
+			p.call("set_torch", on)
 
 
 ## The city (and its navmesh bake) only starts when a map is chosen, so

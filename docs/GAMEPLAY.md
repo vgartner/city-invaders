@@ -67,8 +67,16 @@ street corner of the next map.
 ### Sky
 
 Clouds drift over the city, lit on the side of the sun. A round has fair
-weather for now; the game can also show a clear, a cloudy and an overcast
-sky (grey light, no hard shadows) - `main.set_weather`, the base for rain.
+weather; the game can also show a clear, a cloudy and an overcast sky (grey
+light, no hard shadows) - `main.set_weather`.
+
+Now and then a shower passes: the clouds close in a minute, it rains for
+two and a half to four minutes, and the sky opens again. The rain falls
+round you (not under a roof), is heard, and wets the streets - see below -
+which take a few minutes to dry. About one ten-minute stretch in four has a
+shower; they follow the clock, so everyone in a round has the same rain.
+`main.set_rain(0..1)` holds an amount (0: a dry round), `main.set_rain(-1)`
+gives the showers back; `Tune.showers = false` turns them off.
 
 ### Streets
 
