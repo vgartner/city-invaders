@@ -119,6 +119,12 @@ nodes from it in `_show_lamps` (a lit material per base material and level,
 shared). The AI picks its way out of a junction `SIGNAL_M` before it
 (`_plan_turn`) so that it can indicate; `alarm()` is the bump.
 
+Vehicle finish (`car.gd` `_finish`): clearcoat on every material named
+`paint` (Godot's glTF import drops `KHR_materials_clearcoat`), a contact
+shadow quad, a pivot above each front wheel. Steering angle, roll and pitch
+are worked out in `_process` from how the vehicle moved, so they need no
+network state.
+
 Clouds and weather: `main._setup_clouds` adds one quad pinned to the far
 plane with `shaders/clouds.gdshader` - a drifting sheet of cloud read from a
 noise texture along the view's ray, drawn over the sky and behind the city

@@ -419,6 +419,70 @@ func _build_visual() -> void:
 		_wheels.append(w)
 		var wb := _bounds(w)
 		_wheel_radius = max(_wheel_radius, wb.size.y / 2.0)
+	_finish(model, box, kenney)
+
+
+## What makes a vehicle sit in the street: a varnish on the paint (the sky in
+## it), a soft shadow under it, front wheels that turn into the bend and a
+## body that leans out of it and dips when it brakes (_process).
+static var _varnished := {}
+static var _shadow_mat: StandardMaterial3D
+var _body: Node3D                      # the model, leaning on its springs (the fleet's cars)
+var _steer_pivots: Array[Node3D] = []
+var _steer := 0.0
+var _last_yaw := 0.0
+var _last_v := 0.0
+var _lean := Vector2.ZERO              # roll, pitch
+func _finish(model: Node3D, box: AABB, kenney: bool) -> void:
+	if kind not in ["car", "bus", "truck", "lorry"]:
+		return
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh := (mi as MeshInstance3D).mesh
+		for k in (mesh.get_surface_count() if mesh != null else 0):
+			var m := mesh.surface_get_material(k) as BaseMaterial3D
+			if m != null and m.resource_name == "paint" and not _varnished.has(m.get_instance_id()):
+				_varnished[m.get_instance_id()] = true
+				m.clearcoat_enabled = true
+				m.clearcoat = 1.0
+				m.clearcoat_roughness = 0.08
+	if _shadow_mat == null:
+		# dark under the middle of the car, gone at its outline
+		var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		for y in 64:
+			for x in 64:
+				var d := Vector2(absf(x - 31.5) / 31.5, absf(y - 31.5) / 31.5)
+				var edge: float = maxf(d.x, d.y)
+				img.set_pixel(x, y, Color(0, 0, 0, 0.62 * smoothstep(1.0, 0.55, edge) * smoothstep(1.4, 0.9, d.length())))
+		_shadow_mat = StandardMaterial3D.new()
+		_shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_shadow_mat.albedo_texture = ImageTexture.create_from_image(img)
+		_shadow_mat.disable_receive_shadows = true
+		_shadow_mat.render_priority = -1
+	var quad := QuadMesh.new()
+	quad.size = Vector2(box.size.x + 0.5, box.size.z + 0.6)
+	quad.orientation = PlaneMesh.FACE_Y
+	var shadow := MeshInstance3D.new()
+	shadow.mesh = quad
+	shadow.material_override = _shadow_mat
+	shadow.position = Vector3(box.get_center().x, box.position.y + 0.035, box.get_center().z)
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shadow.visibility_range_end = 120.0
+	add_child(shadow)
+	if kenney:
+		return
+	_body = model
+	for w in _wheels:
+		var wheel := w as Node3D
+		if String(wheel.name) in ["wheel_fl", "wheel_fr"]:
+			var pivot := Node3D.new()
+			pivot.name = String(wheel.name) + "_steer"
+			var parent := wheel.get_parent()
+			parent.add_child(pivot)
+			pivot.transform = wheel.transform
+			wheel.reparent(pivot, false)
+			wheel.transform = Transform3D.IDENTITY
+			_steer_pivots.append(pivot)
 
 
 ## Half the horses carry a mala de garupa behind the saddle: modelled in the
@@ -872,8 +936,24 @@ func _process(delta: float) -> void:
 	if _reel and driver_peer != 0:
 		_reel.rotate_object_local(Vector3.RIGHT, -delta * 9.0)
 	if _wheels.is_empty() or moved.length() < 0.0005 or moved.length() > 5.0:
+		_last_yaw = rotation.y
 		return
 	var sign := 1.0 if moved.dot(-global_transform.basis.z) >= 0 else -1.0
+	if _body != null:
+		# from how it moves, on every peer: the bend it is in, how hard it speeds up or brakes
+		var dist := moved.length()
+		var v: float = sign * dist / max(delta, 1e-4)
+		var bend: float = angle_difference(_last_yaw, rotation.y) / max(dist, 0.02) * sign      # 1 / radius, left > 0
+		_last_yaw = rotation.y
+		var acc: float = clampf((v - _last_v) / max(delta, 1e-4), -9.0, 5.0)
+		_last_v = v
+		var k: float = min(1.0, delta * 8.0)
+		_steer = lerpf(_steer, clampf(atan(_length * 0.6 * bend), -0.6, 0.6), k)
+		for pivot in _steer_pivots:
+			pivot.rotation.y = _steer
+		_lean = _lean.lerp(Vector2(clampf(-0.012 * v * v * bend, -0.05, 0.05), clampf(0.006 * acc, -0.035, 0.03)), min(1.0, delta * 6.0))
+		_body.rotation.z = _lean.x
+		_body.rotation.x = _lean.y
 	for w in _wheels:
 		(w as Node3D).rotate_object_local(Vector3.RIGHT, -sign * moved.length() / max(_wheel_radius, 0.1))
 

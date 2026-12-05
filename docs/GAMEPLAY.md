@@ -337,6 +337,9 @@ A repair shop builds a Porongo for a core and a circuit.
 - Traffic with drivers: cars, buses, Charrua fuel tankers (explode when shot
   to pieces), Fruki delivery trucks (the big tractor-trailer on avenues), motorcycle couriers, cyclists, horsemen; shoot a vehicle and its
   driver bails out
+- Cars, buses and trucks have a varnished paint that shows the sky, a soft
+  shadow under them, front wheels that turn into the bend (the fleet's
+  cars) and a body that leans out of it and dips under braking.
 - Traffic lights work: a junction with a signal pole (OpenStreetMap's) has
   two phases, 16 s of green and 3 s of amber each; the cars stop 7.5 m
   before it on red - and on amber when they still can -, queue behind one
