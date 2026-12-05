@@ -256,6 +256,20 @@ A ring of two tiles round the world goes into `<world>_far_ring.glb`
 (763 buildings, 1.0 MB) with bare ground beyond it, 3 km out to the
 horizon, so a roof never looks over the edge of the city into the sky.
 
+**Where the far ground meets a map.** A map's ground is not the bare
+terrain: its streets are level from kerb to kerb and climb smoothly, its
+squares and lots are flat. At the border the two differed by up to 5 m
+(Centro): the far ground stood over the end of a street or left a strip of
+sky beside it, and the far buildings seemed to float. `far_view.py --map`
+now reads the map's own ground along its border, every 5 m, from the map's
+models (`<id>.glb`, `<id>_collision.glb`: the lowest surface one stands
+on), bends the terrain to it there and lets it return to the bare terrain
+over 150 m (`EdgeTerrain`). The ground's grid round a map is 12.5 m and
+passes through the border; far walls reach 1 m into the ground; a wall in
+the ground's colour hangs 8 m under the border. So the map is built first
+and its far view after it - `building_photo.py rebuild` does both in that
+order.
+
 **A map of its own** (a phase: Gasômetro, Centro, Mercado) has the same
 kind of model round it: `far_view.py --map <id>` writes
 `<id>_far_ring.glb` - the buildings of the map's own OSM data for 600 m

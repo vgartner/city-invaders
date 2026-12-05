@@ -61,6 +61,11 @@ from osm2gltf import Terrain, WATER_Y           # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 GROUND_STEP = 25.0                               # metres between the ground's vertices
+RING_STEP = 12.5                                 # the same round a map of its own: it meets the map's ground
+EDGE_STEP = 5.0                                  # metres between the heights read along a map's border
+EDGE_BLEND_M = 150.0                             # over this distance the far ground returns to the bare terrain
+CURTAIN_M = 8.0                                  # a wall this deep hangs under the map's border
+SINK_M = 1.0                                     # far walls reach this far into the ground: none floats over a dip
 SKIRT_M = 3000.0                                 # bare ground round the ring, out to the horizon
 SKIRT_STEP = 250.0
 # walls: weathered plaster, concrete, brick, cream, grey glass; roofs a shade darker
@@ -254,12 +259,121 @@ def building(model, poly, height, base, tag, tags=None):
     return True
 
 
-def ground(model, terrain, cell, water, level, step=GROUND_STEP):
+def _triangles(glb):
+    """Every triangle of a .glb, (n, 3, 3) in its own frame - the geometry
+    alone, read from the file's buffer (a map's .glb is mostly pictures)."""
+    import struct
+    with open(glb, "rb") as f:
+        f.read(12)
+        n, _ = struct.unpack("<II", f.read(8))
+        doc = json.loads(f.read(n))
+        m, _ = struct.unpack("<II", f.read(8))
+        start = f.tell()
+
+        def read(acc_i, dtype, width):
+            acc = doc["accessors"][acc_i]
+            view = doc["bufferViews"][acc["bufferView"]]
+            f.seek(start + view.get("byteOffset", 0) + acc.get("byteOffset", 0))
+            raw = np.frombuffer(f.read(acc["count"] * width * np.dtype(dtype).itemsize), dtype=dtype)
+            return raw.reshape(-1, width) if width > 1 else raw
+        out = []
+        for mesh in doc.get("meshes", []):
+            for prim in mesh["primitives"]:
+                if prim.get("mode", 4) != 4 or "POSITION" not in prim["attributes"]:
+                    continue
+                pos = read(prim["attributes"]["POSITION"], np.float32, 3)
+                if "indices" in prim:
+                    kind = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32}[doc["accessors"][prim["indices"]]["componentType"]]
+                    idx = read(prim["indices"], kind, 1).astype(np.int64)
+                else:
+                    idx = np.arange(len(pos))
+                out.append(pos[idx[:len(idx) // 3 * 3].reshape(-1, 3)].astype(float))
+    return np.concatenate(out) if out else np.zeros((0, 3, 3))
+
+
+class EdgeTerrain:
+    """The terrain round a map of its own, meeting the map at its border.
+
+    The map's ground is not the bare terrain: its streets are level from kerb
+    to kerb and climb smoothly, squares and lots are flat (osm2gltf.py). At
+    the border the two differ by metres - the far ground stood over the end
+    of a street, or left a gap beside it. Here the terrain is bent to the
+    map's own ground along the border (read from the map's models every
+    EDGE_STEP metres) and returns to the bare terrain over EDGE_BLEND_M."""
+
+    def __init__(self, terrain, map_box, models):
+        self.terrain = terrain
+        self.box = map_box.bounds
+        x0, y0, x1, y1 = self.box
+        pts = []
+        for x in np.arange(x0, x1, EDGE_STEP):
+            pts += [(x, y0), (x, y1)]
+        for y in np.arange(y0, y1, EDGE_STEP):
+            pts += [(x0, y), (x1, y)]
+        pts += [(x1, y1)]
+        self.pts = np.array(pts)
+        tri = np.concatenate([_triangles(m) for m in models])     # Godot frame: x, up, -y
+        n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+        tri = tri[n[:, 1] > 0.5 * np.linalg.norm(n, axis=1) + 1e-9]        # what one stands on
+        strip = (np.abs(tri[:, :, 0] - x0).min(1) < 4) | (np.abs(tri[:, :, 0] - x1).min(1) < 4) \
+            | (np.abs(-tri[:, :, 2] - y0).min(1) < 4) | (np.abs(-tri[:, :, 2] - y1).min(1) < 4)
+        tri = tri[strip]
+        ax, az, bx, bz, cx, cz = tri[:, 0, 0], tri[:, 0, 2], tri[:, 1, 0], tri[:, 1, 2], tri[:, 2, 0], tri[:, 2, 2]
+        den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz)
+        den = np.where(np.abs(den) < 1e-12, 1e-12, den)
+        dh = np.full(len(pts), np.nan)
+        for k, (x, y) in enumerate(pts):
+            # a little inside the map: the border itself is the edge of its triangles
+            px = min(max(x, x0 + 0.6), x1 - 0.6)
+            pz = -min(max(y, y0 + 0.6), y1 - 0.6)
+            u = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) / den
+            w = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) / den
+            hit = (u >= -1e-6) & (w >= -1e-6) & (u + w <= 1 + 1e-6)
+            if hit.any():
+                hs = u[hit] * tri[hit, 0, 1] + w[hit] * tri[hit, 1, 1] + (1 - u[hit] - w[hit]) * tri[hit, 2, 1]
+                dh[k] = hs.min() - terrain._raw(x, y)                 # the lowest: the ground, not a roof
+        self.found = int(np.isfinite(dh).sum())
+        self.dh = np.where(np.isfinite(dh), dh, 0.0)
+
+    def _raw(self, x, y):
+        h = self.terrain._raw(x, y)
+        x0, y0, x1, y1 = self.box
+        d = math.hypot(x - min(max(x, x0), x1), y - min(max(y, y0), y1))
+        if d >= EDGE_BLEND_M:
+            return h
+        near = np.hypot(self.pts[:, 0] - x, self.pts[:, 1] - y)
+        # the border points about as near as the nearest, by nearness: no step between two of them
+        wgt = 1.0 / (near - near.min() + 1.0) ** 2
+        t = d / EDGE_BLEND_M
+        return h + float((self.dh * wgt).sum() / wgt.sum()) * (1.0 - t * t * (3 - 2 * t))
+
+    def curtain(self, model):
+        """A wall under the map's border, in the ground's colour: where the two
+        grounds still miss each other by a little, no sky shows under the map."""
+        x0, y0, x1, y1 = self.box
+        ring = [(x, y0) for x in np.arange(x0, x1, EDGE_STEP)] + [(x1, y) for y in np.arange(y0, y1, EDGE_STEP)] \
+            + [(x, y1) for x in np.arange(x1, x0, -EDGE_STEP)] + [(x0, y) for y in np.arange(y1, y0, -EDGE_STEP)]
+        v, f = [], []
+        for (xa, ya), (xb, yb) in zip(ring, ring[1:] + ring[:1]):
+            ha, hb = self._raw(xa, ya), self._raw(xb, yb)
+            n = len(v)
+            v += [(xa, ha - CURTAIN_M, -ya), (xb, hb - CURTAIN_M, -yb), (xb, hb - 0.05, -yb), (xa, ha - 0.05, -ya)]
+            f += [(n, n + 1, n + 2), (n, n + 2, n + 3), (n, n + 2, n + 1), (n, n + 3, n + 2)]      # seen from both sides
+        model.tris("far_ground", GROUND, v, f)
+
+
+def ground(model, terrain, cell, water, level, step=GROUND_STEP, lines=None):
+    """`lines`: (xs, ys) the grid must pass through - a map's border, so that
+    no cell lies half inside the map and is left out."""
     x0, y0, x1, y1 = cell.bounds
     nx = max(1, int(math.ceil((x1 - x0) / step)))
     ny = max(1, int(math.ceil((y1 - y0) / step)))
     xs = np.linspace(x0, x1, nx + 1)
     ys = np.linspace(y0, y1, ny + 1)
+    if lines:
+        xs = np.unique(np.concatenate([xs, [x for x in lines[0] if x0 < x < x1]]))
+        ys = np.unique(np.concatenate([ys, [y for y in lines[1] if y0 < y < y1]]))
+        nx, ny = len(xs) - 1, len(ys) - 1
     wet = prep(water) if water is not None and not water.is_empty else None
     v, f = [], []
     for j, y in enumerate(ys):
@@ -332,7 +446,7 @@ def fill(model, zone, terrain, seed):
             poly = Polygon(pts)
             if not inside.contains(poly):
                 continue
-            base = min(terrain._raw(px, py) for px, py in pts) if terrain else 0.0
+            base = min(terrain._raw(px, py) for px, py in pts) - SINK_M if terrain else 0.0
             if building(model, poly, h, base, f"fill/{i}/{j}"):
                 n += 1
     return n
@@ -437,6 +551,13 @@ def far_of_map(map_id, reach, fetch=False):
     _area, placed, _parks, _streets = osmcity.load(ROOT / src["osm"], src["lat"], src["lon"], 0, ext, heights, whole=True)
     placed = placed + list(osmcity.load.foreign)
     terrain = Terrain(ROOT / src["terrain"]) if src.get("terrain") else None
+    models = [m for m in (ROOT / "godot" / "city" / f"{map_id}.glb", ROOT / "godot" / "city" / f"{map_id}_collision.glb")
+              if m.exists()]
+    edge = None
+    if terrain and models:
+        edge = terrain = EdgeTerrain(terrain, map_box, models)
+        print(f"the map's ground along its border: {edge.found} of {len(edge.pts)} points, "
+              f"{np.abs(edge.dh).max():.1f} m from the bare terrain at most, {np.abs(edge.dh).mean():.1f} m on average")
     proj = osmcity.project(src["lat"], src["lon"])
     osm = json.loads((ROOT / src["osm"]).read_text())
     water = osmcity.water_polygon(osm, proj, box(*ext))
@@ -455,7 +576,10 @@ def far_of_map(map_id, reach, fetch=False):
     def base_of(poly):
         if not terrain:
             return 0.0
-        return min(terrain._raw(x, y) for x, y in [poly.centroid.coords[0]] + list(poly.exterior.coords))
+        pts = [poly.centroid.coords[0]]
+        line = poly.exterior
+        pts += [line.interpolate(d).coords[0] for d in np.arange(0.0, line.length, 6.0)]
+        return min(terrain._raw(x, y) for x, y in pts) - SINK_M
 
     model = Model()
     n = 0
@@ -481,7 +605,9 @@ def far_of_map(map_id, reach, fetch=False):
     made = fill(model, zone, terrain, map_id)
     ring = box(*ext).difference(map_box)
     for piece in osmcity.parts(ring):
-        ground(model, terrain, piece, water, level)
+        ground(model, terrain, piece, water, level, RING_STEP, ([b[0], b[2]], [b[1], b[3]]))
+    if edge:
+        edge.curtain(model)
     skirt = box(ext[0] - SKIRT_M, ext[1] - SKIRT_M, ext[2] + SKIRT_M, ext[3] + SKIRT_M).difference(box(*ext))
     ground(model, terrain, skirt, osmcity.water_polygon(osm, proj, skirt.envelope), level, SKIRT_STEP)
     out = ROOT / "godot" / "city" / f"{map_id}_far_ring.glb"
