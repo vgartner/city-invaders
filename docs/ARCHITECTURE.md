@@ -103,6 +103,15 @@ reads `main.night` as it is built: the street lamps' lights (`props.gd`
 `_lamp_light`) and the headlights (`car.gd` `_headlights`), both in the
 group `night_lights`.
 
+Traffic lights: `traffic_lights.gd` (`TrafficLights`, static). A signal
+prop (`props.gd` `_signal`) binds to the street-graph node within 34 m and
+marks it in `road_graph["signals"]` (keyed by the node's place, as node
+indices differ between peers); the state of an approach is a function of
+the wall clock, the junction's place and the phase (along or across the
+junction's axis), so nothing is sent over the network. `car.gd` asks
+`TrafficLights.approach` within 45 m of the end of its edge and holds
+`at_light`; a car queueing behind one does not count as gridlocked.
+
 Vehicle lamps: `car.gd` `lamps` is a bit field the server sets and the
 synchronizer carries (left / right indicator, brake, reverse; both
 indicators are the hazard lights); every peer lights the model's `lamp_*`

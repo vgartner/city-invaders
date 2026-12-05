@@ -631,6 +631,37 @@ func _signal(pos: Vector3) -> void:
 		bulb.scale = Vector3.ONE * 0.12
 		d["lights"].append(m)
 	_register_body(d, _pole_collider(Vector3.ZERO, 0.12, 4.2, r))
+	_signals.append({"d": d, "pos": pos, "tries": 0})
+
+
+## The traffic signals show their junction's state (traffic_lights.gd), looked
+## up four times a second. A pole takes its junction once the street graph is
+## there, and turns to face the traffic it holds; one with no junction near
+## blinks amber.
+var _signals: Array = []
+var _signal_cd := 0.0
+func _process(delta: float) -> void:
+	_signal_cd -= delta
+	if _signal_cd > 0.0 or _signals.is_empty():
+		return
+	_signal_cd = 0.25
+	var graph: Variant = get_tree().current_scene.get("road_graph")
+	var t := TrafficLights.now()
+	for s in _signals:
+		var d: Dictionary = s["d"]
+		if d["broken"] or not is_instance_valid(d["root"]):
+			continue
+		if not s.has("key") and s["tries"] < 40 and graph is Dictionary and not (graph as Dictionary).get("edges", []).is_empty():
+			s["tries"] += 1
+			var b: Dictionary = TrafficLights.bind(graph, s["pos"])
+			if not b.is_empty():
+				s.merge(b)
+				(d["root"] as Node3D).rotation.y = b["yaw"]
+		var lit := 1 if fmod(t, 1.2) < 0.6 else -1           # no junction: amber, blinking
+		if s.has("key"):
+			lit = [2, 1, 0][TrafficLights.state(s["key"], s["phase"], t)]
+		for k in 3:
+			(d["lights"][k] as StandardMaterial3D).emission_energy_multiplier = 6.0 if k == lit else 0.04
 
 
 func _bin(pos: Vector3) -> void:

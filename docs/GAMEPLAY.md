@@ -337,6 +337,11 @@ A repair shop builds a Porongo for a core and a circuit.
 - Traffic with drivers: cars, buses, Charrua fuel tankers (explode when shot
   to pieces), Fruki delivery trucks (the big tractor-trailer on avenues), motorcycle couriers, cyclists, horsemen; shoot a vehicle and its
   driver bails out
+- Traffic lights work: a junction with a signal pole (OpenStreetMap's) has
+  two phases, 16 s of green and 3 s of amber each; the cars stop 7.5 m
+  before it on red - and on amber when they still can -, queue behind one
+  another and go on green. A pole with no junction near blinks amber. The
+  player is not held by them.
 - The cars' lamps work: brake lights when one slows down or waits, an
   indicator from 32 m before the junction where it turns (the way out is
   picked ahead), hazard lights for 12 s after another vehicle hits it - its

@@ -111,6 +111,7 @@ var _lamp_nodes := {}                 # role -> MeshInstance3D
 var _lamp_state := -1
 var _hazard_until := 0
 var _stun_until := 0
+var at_light := false                 # held at a red light, or queueing behind one that is
 var _planned: Variant = null          # the way out of the next junction, picked ahead: [edge, forward]
 var _turn_bits := 0
 var _turn_hold := 0.0
@@ -1008,13 +1009,27 @@ func _physics_process(delta: float) -> void:
 		_yield_cd = 0.25
 		_yielding = _someone_on_zebra_ahead()
 	var want := _cruise if not blocked and not _yielding and now >= _stun_until else 0.0
-	# the indicator: the way out of the junction is picked SIGNAL_M before it
-	if _planned == null and _path.size() - _i <= 4:
+	# near the junction: the traffic light, and the indicator (the way out is
+	# picked SIGNAL_M before it)
+	at_light = false
+	if _path.size() - _i <= 4:
 		var left := to.length()
 		for k in range(_i, _path.size() - 1):
 			left += _path[k].distance_to(_path[k + 1])
-		if left < SIGNAL_M:
+		if _planned == null and left < SIGNAL_M:
 			_plan_turn()
+		if left < 45.0:
+			var k2 := _path.size()
+			var light := TrafficLights.approach(graph, _node, Vector2(_path[k2 - 1].x - _path[k2 - 2].x, _path[k2 - 1].z - _path[k2 - 2].z))
+			var gap := left - TrafficLights.STOP_BACK
+			# red: stop at the line; amber: only if there is still room to (past the line: clear the junction)
+			if light > TrafficLights.GO and gap > -2.0 and (light == TrafficLights.STOP or gap > _speed * _speed / 6.0) \
+					and gap < _speed * _speed / 10.0 + 2.0:
+				want = 0.0
+				at_light = true
+	if blocked and is_instance_valid(_blocker) and (_blocker as Object).get("at_light") == true:
+		at_light = true                    # in the queue at a red light: that is no gridlock
+		_blocked_time = 0.0
 	if _turn_hold > 0.0:
 		_turn_hold -= delta
 		if _turn_hold <= 0.0 and _planned == null:
