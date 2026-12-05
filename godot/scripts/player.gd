@@ -116,7 +116,7 @@ var _torch: SpotLight3D
 var _torch_was := false
 
 
-## Night phases: the torch comes on with the dark (main.set_night); the
+## Night phases: the torch comes on with the dark (main._night_switch); the
 ## "torch" key turns the player's own off and on.
 func set_torch(on: bool) -> void:
 	if _torch and vehicle != null:      # driving: for when the player gets out

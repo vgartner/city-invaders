@@ -15,7 +15,7 @@ Clients:
 
 | Method | Use |
 |---|---|
-| `start_solo map=<id> time=day\|evening\|night` | start a solo round; `time` overrides the phase's own time of day (`get_state` says `night`) |
+| `start_solo map=<id> time=day\|evening\|night` | start a solo round; `time` holds the hour instead of letting the clock run (`get_state` says `hour` and `night`); any hour: `eval expr=main.set_hour(18.5)`, back to the clock with `main.set_hour(-1)` |
 | `perf` | frame cost: FPS, ms per frame (process, physics, navigation), draw calls, agents |
 | `get_state` | players, robots, director, fps, design mode |
 | `teleport x y z yaw`, `look_at x y z` | move / aim the player camera |
@@ -32,7 +32,7 @@ Clients:
 | `nav_probe points=[[x,y,z],...]`, `nav_probe landmark_pickups=true` | can a player walk there: metres to the nearest walkable (navmesh) point and how far from it a path from the start ends (0 = reachable, -1 = no path) |
 | `scan_gaps` | see-through slits between buildings |
 | `spawn_enemy x y z variant` | a trooper, mech or drone |
-| `kill_enemies`, `set_director enabled phase`, `set_god enabled`, `set_sun` | test helpers |
+| `kill_enemies`, `set_director enabled phase`, `set_god enabled`, `set_sun` | test helpers (`set_sun` takes the light from the clock until `main.set_hour`) |
 | `say text seconds` | a message to the player, on screen |
 | `eval expr` | evaluate a GDScript expression with `main`, `player`, `tree`, `nav`, `map` bound; `main.load_times` is how long each step of loading the map took |
 

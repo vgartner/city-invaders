@@ -423,6 +423,27 @@ func _lamp(pos: Vector3) -> void:
 	_register_body(d, _pole_collider(Vector3.ZERO, 0.12, 6.0, r))
 
 
+## The street lamps come on at dusk and go out at dawn (main._night_switch):
+## a lamp that was never lit gets its light now, a few a frame.
+var _lamp_job := 0
+func set_lamps(on: bool) -> void:
+	_lamp_job += 1
+	var job := _lamp_job
+	var made := 0
+	for d in destructibles:
+		if d["kind"] != "lamp" or d["broken"] or not is_instance_valid(d["root"]):
+			continue
+		if on and not d.has("night"):
+			_lamp_light(d, d["root"])
+			made += 1
+			if made % 16 == 0:
+				await get_tree().process_frame
+				if job != _lamp_job or not is_inside_tree():
+					return
+		for n in d.get("night", []):
+			(n as Node3D).visible = on
+
+
 ## After dark a lamp is lit: a bulb seen from far off and a pool of sodium
 ## light on the street. A map has hundreds of lamps: the light casts no
 ## shadow and fades out by LAMP_LIGHT_M.

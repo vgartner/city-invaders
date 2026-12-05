@@ -13,6 +13,8 @@ robots exist. Two switches make runs comparable:
   measure at full resolution (otherwise the dynamic resolution hides changes:
   it trades sharpness for frame rate);
 - `player.set_physics_process(false)` after a teleport keeps the camera still;
+- `start_solo ... time=day` holds the hour: with the clock running the light,
+  the shadows and (after dark) the lamps change during the measurement;
 - `main.set_rain(0)` keeps the round dry: a shower passing by the clock
   (docs/GAMEPLAY.md, "Sky") adds particles and changes the light.
 

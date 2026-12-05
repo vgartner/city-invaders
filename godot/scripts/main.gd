@@ -18,31 +18,64 @@ const MAPS := [
 	["mercado", "Phase 3 · Mercado Público", "", 30],
 	["poa", "Centro (whole, free play)", "", 0],
 ]
-## Phases played after dark (docs/GAMEPLAY.md, "Night"): moonlight, lit
-## street lamps, windows and headlights, a torch for every player.
-## `time_mode` (the menu, the DevAgent; the host's applies) overrides it:
-## "" the phase's own time, "day", "evening" (the late afternoon: a low sun
-## in the west, long shadows, warm light) or "night".
-const NIGHT_MAPS := ["centro"]
+## The clock (docs/GAMEPLAY.md, "The day"): a day of the game takes
+## DAY_MINUTES real minutes - a minute an hour. A phase starts at its own hour
+## (START_HOUR) and the clock runs on from there; `time_mode` (the menu, the
+## DevAgent; the host's applies) holds it instead: "" the clock runs, "day",
+## "evening" (the late afternoon) or "night" (HELD_HOUR). After dark: moon,
+## lit street lamps, windows and headlights, a torch for every player.
+const DAY_MINUTES := 24.0
+const START_HOUR := {"gasometro": 9.0, "centro": 18.2, "mercado": 13.5, "poa": 10.0}
+const HELD_HOUR := {"day": 13.0, "evening": 17.7, "night": 23.0}
+const SUNRISE := 6.3
+const SUNSET := 18.9
+const NOON_HEIGHT := 60.0            # degrees: the sun at its highest, in the north (southern hemisphere)
 var time_mode := ""
-var night := false
-var evening := false                 # the day's light is the late afternoon's (set_night reads it)
-## The light of the day at its two hours: early afternoon, the sun high in the
-## north (Porto Alegre, southern hemisphere), and late afternoon, the sun low
-## in the west-north-west. `sun`: the light's rotation; `windows`: how many
-## lamps are already on behind the windows (the `city_night` shader global).
-const DAYLIGHT := {
-	"day": {"sun": Vector3(-58, 160, 0), "energy": 1.4, "light": Color(1.0, 0.97, 0.9),
-		"top": Color(0.22, 0.45, 0.85), "horizon": Color(0.66, 0.78, 0.92),
-		"ground": Color(0.45, 0.5, 0.55), "ground_horizon": Color(0.8, 0.86, 0.94),
-		"ambient": Color(0.62, 0.62, 0.64), "ambient_energy": 0.9, "fog": Color(0.78, 0.84, 0.92), "scatter": 0.35,
-		"cloud_lit": Color(1.0, 1.0, 1.0), "cloud_shade": Color(0.62, 0.67, 0.76), "windows": 0.0},
-	"evening": {"sun": Vector3(-15, 250, 0), "energy": 1.25, "light": Color(1.0, 0.76, 0.5),
+var day_hour := 13.0                 # the hour now, 0..24
+var night := false                   # dark enough for lamps, headlights and torches
+var sun_height := 60.0               # degrees over the horizon (under it: negative)
+var sun_held := false                # the DevAgent's set_sun put the light somewhere: the clock leaves it
+var _clock_base := 13.0              # the hour at _clock_epoch (unix seconds)
+var _clock_epoch := 0.0
+var _clock_held := -1.0              # set_hour: the hour held (-1: the clock runs, or time_mode holds)
+var _join_hour := -1.0               # a joining peer: the host's hour now (host_map)
+var _light_cd := 0.0
+## The light by the sun's height over the horizon (degrees): night, twilight,
+## the sun on the horizon, the late afternoon (and early morning), the day.
+## `energy`, `light`: the sun's; `contribution`: of the sky in the ambient
+## light. Between two heights everything is mixed (_light_at).
+const LIGHT := [
+	[-9.0, {"energy": 0.0, "light": Color(1.0, 0.5, 0.25),
+		"top": Color(0.012, 0.018, 0.045), "horizon": Color(0.10, 0.085, 0.085),
+		"ground": Color(0.03, 0.03, 0.04), "ground_horizon": Color(0.10, 0.085, 0.085),
+		"ambient": Color(0.30, 0.36, 0.52), "ambient_energy": 0.38, "contribution": 0.0,
+		"fog": Color(0.07, 0.07, 0.09), "scatter": 0.0, "exposure": 1.15, "glow": 0.75,
+		"cloud_lit": Color(0.11, 0.115, 0.15), "cloud_shade": Color(0.035, 0.035, 0.05)}],
+	[-4.0, {"energy": 0.0, "light": Color(1.0, 0.5, 0.25),
+		"top": Color(0.06, 0.09, 0.22), "horizon": Color(0.46, 0.3, 0.3),
+		"ground": Color(0.1, 0.1, 0.13), "ground_horizon": Color(0.4, 0.3, 0.3),
+		"ambient": Color(0.38, 0.4, 0.55), "ambient_energy": 0.48, "contribution": 0.15,
+		"fog": Color(0.3, 0.25, 0.3), "scatter": 0.0, "exposure": 1.12, "glow": 0.7,
+		"cloud_lit": Color(0.42, 0.3, 0.32), "cloud_shade": Color(0.12, 0.12, 0.2)}],
+	[0.0, {"energy": 0.6, "light": Color(1.0, 0.5, 0.25),
+		"top": Color(0.16, 0.23, 0.48), "horizon": Color(0.95, 0.55, 0.32),
+		"ground": Color(0.3, 0.26, 0.27), "ground_horizon": Color(0.8, 0.52, 0.38),
+		"ambient": Color(0.5, 0.48, 0.6), "ambient_energy": 0.6, "contribution": 0.3,
+		"fog": Color(0.76, 0.52, 0.42), "scatter": 0.6, "exposure": 1.08, "glow": 0.65,
+		"cloud_lit": Color(1.0, 0.6, 0.42), "cloud_shade": Color(0.3, 0.3, 0.45)}],
+	[15.0, {"energy": 1.25, "light": Color(1.0, 0.76, 0.5),
 		"top": Color(0.2, 0.36, 0.7), "horizon": Color(0.96, 0.76, 0.55),
 		"ground": Color(0.5, 0.47, 0.46), "ground_horizon": Color(0.93, 0.78, 0.62),
-		"ambient": Color(0.6, 0.6, 0.68), "ambient_energy": 0.8, "fog": Color(0.93, 0.78, 0.62), "scatter": 0.55,
-		"cloud_lit": Color(1.0, 0.85, 0.66), "cloud_shade": Color(0.5, 0.52, 0.66), "windows": 0.3},
-}
+		"ambient": Color(0.6, 0.6, 0.68), "ambient_energy": 0.8, "contribution": 0.35,
+		"fog": Color(0.93, 0.78, 0.62), "scatter": 0.55, "exposure": 1.05, "glow": 0.6,
+		"cloud_lit": Color(1.0, 0.85, 0.66), "cloud_shade": Color(0.5, 0.52, 0.66)}],
+	[35.0, {"energy": 1.4, "light": Color(1.0, 0.97, 0.9),
+		"top": Color(0.22, 0.45, 0.85), "horizon": Color(0.66, 0.78, 0.92),
+		"ground": Color(0.45, 0.5, 0.55), "ground_horizon": Color(0.8, 0.86, 0.94),
+		"ambient": Color(0.62, 0.62, 0.64), "ambient_energy": 0.9, "contribution": 0.35,
+		"fog": Color(0.78, 0.84, 0.92), "scatter": 0.35, "exposure": 1.05, "glow": 0.6,
+		"cloud_lit": Color(1.0, 1.0, 1.0), "cloud_shade": Color(0.62, 0.67, 0.76)}],
+]
 const VISUAL_ONLY := ["sidewalk", "curb"]   # their collision comes from <city>_collision.glb
 ## road paint sits 1.2 cm above the asphalt: as collision every stripe edge is
 ## a tiny step and the camera bobs across zebra crossings
@@ -290,7 +323,8 @@ func _spawner(n: String, root: Node, fn: Callable) -> MultiplayerSpawner:
 func _process(delta: float) -> void:
 	_dynamic_resolution(delta)
 	_performance_guard(delta)
-	_weather_tick(delta)       # (the weather goes on over a paused world)
+	_clock_tick(delta)         # (the day and the weather go on over a paused world)
+	_weather_tick(delta)
 	_sun_glare_tick(delta)
 	if get_tree().paused:
 		return                 # no spawning in a paused world (design mode, Esc): they would hang in the air
@@ -402,7 +436,7 @@ func _setup_environment() -> void:
 	add_child(sun)
 	_setup_clouds()
 	_setup_sun_glare()
-	set_night(false)
+	_clock_tick(0.0, true)
 	apply_graphics()
 
 
@@ -436,7 +470,7 @@ func _sun_glare_tick(delta: float) -> void:
 	if _glare == null or cam == null or sun == null:
 		return
 	var to_sun: Vector3 = sun.global_transform.basis.z
-	var sky: float = 0.0 if night else (1.0 - smoothstep(0.45, 0.95, cloud_cover)) * (1.0 - 0.8 * rain)
+	var sky: float = 0.0 if night else smoothstep(-1.0, 4.0, sun_height) * (1.0 - smoothstep(0.45, 0.95, cloud_cover)) * (1.0 - 0.8 * rain)
 	var seen := 0.0
 	if sky > 0.01 and to_sun.dot(-cam.global_transform.basis.z) > 0.2:
 		var space := get_world_3d().direct_space_state
@@ -487,13 +521,13 @@ func _setup_clouds() -> void:
 
 ## The weather: how much cloud ("clear" 0.15, "fair" 0.42, "cloudy" 0.7,
 ## "overcast" 1.0, or a number). Under a closed sky the sun is weak and the
-## light grey; set_night() works the colours out again.
+## light grey; _apply_light() works the colours out again.
 func set_weather(cover) -> void:
 	if cover is String:
 		cover = {"clear": 0.15, "fair": 0.42, "cloudy": 0.7, "overcast": 1.0}.get(cover, 0.42)
 	_weather_base = clampf(float(cover), 0.0, 1.0)
 	cloud_cover = _weather_base
-	set_night(night, false)
+	_apply_light()
 
 
 ## Rain. Showers come by the clock: time is cut in blocks of SHOWER_BLOCK_S,
@@ -553,7 +587,7 @@ func _weather_tick(delta: float) -> void:
 	var cover := lerpf(_weather_base, 1.0, gather)
 	if absf(cover - cloud_cover) > 0.03 or (cover != cloud_cover and (gather <= 0.0 or gather >= 1.0)):
 		cloud_cover = cover          # (in steps: the sky's colours are not redone every frame)
-		set_night(night, false)
+		_apply_light()
 	if _rain_fx == null:
 		if rain <= 0.0:
 			return
@@ -705,95 +739,151 @@ var _sky_mat: ProceduralSkyMaterial
 var _stars: ImageTexture
 
 
-func is_night(id: String) -> bool:
-	return time_mode == "night" or (time_mode == "" and id in NIGHT_MAPS)
+## Towards the sun at `hour`: up in the east, over the north at noon, down in
+## the west; under the horizon through the night.
+static func sun_dir_at(hour: float) -> Vector3:
+	var a: float
+	if hour >= SUNRISE and hour <= SUNSET:
+		a = (hour - SUNRISE) / (SUNSET - SUNRISE) * PI
+	else:
+		a = PI + fposmod(hour - SUNSET, 24.0) / (24.0 - (SUNSET - SUNRISE)) * PI
+	var tilt := deg_to_rad(NOON_HEIGHT)
+	return Vector3(cos(a), sin(a) * sin(tilt), -sin(a) * cos(tilt)).normalized()
 
 
-## The sky, the light and the haze of the day or of the night. What is lit
-## after dark reads `night` as it is built (street lamps in props.gd,
-## headlights in car.gd) or follows it (the windows: the `city_night` shader
-## global and open_world._far_lights; the players' torches).
-func set_night(on: bool, torches := true) -> void:
-	night = on
-	var sun := get_node("Sun") as DirectionalLight3D
-	var day: Dictionary = DAYLIGHT["evening" if evening else "day"]
-	if on:
-		_sky_mat.sky_top_color = Color(0.012, 0.018, 0.045)
-		_sky_mat.sky_horizon_color = Color(0.10, 0.085, 0.085)       # the city's glow on the haze
-		_sky_mat.ground_bottom_color = Color(0.03, 0.03, 0.04)
-		_sky_mat.ground_horizon_color = Color(0.10, 0.085, 0.085)
-		if _stars == null:
-			# an equirectangular sky of stars, thinning out towards the hazy horizon
-			var img := Image.create(2048, 1024, false, Image.FORMAT_RGB8)
-			img.fill(Color.BLACK)
-			var rng := RandomNumberGenerator.new()
-			rng.seed = 51
-			for k in 1800:
-				var y := int(pow(rng.randf(), 0.8) * 470.0)
-				var c: Color = [Color(1, 1, 1), Color(0.8, 0.88, 1.0), Color(1.0, 0.9, 0.75)][rng.randi() % 3] \
-						* pow(rng.randf(), 3.0) * (1.0 - y / 520.0)
-				img.set_pixel(rng.randi() % 2048, y, c)
-			_stars = ImageTexture.create_from_image(img)
-		_sky_mat.sky_cover = _stars
-		_sky_mat.sky_cover_modulate = Color(1.6, 1.6, 1.6)
-		_env.ambient_light_sky_contribution = 0.0
-		_env.ambient_light_color = Color(0.30, 0.36, 0.52)
-		_env.ambient_light_energy = 0.38
-		_env.tonemap_exposure = 1.15
-		_env.glow_intensity = 0.75
-		_env.fog_light_color = Color(0.07, 0.07, 0.09)
-		_env.fog_sun_scatter = 0.0
-		# the moon, high in the north-east
-		sun.rotation_degrees = Vector3(-48, 215, 0)
-		sun.light_energy = 0.16
+## The LIGHT table at a height of the sun between two of its rows.
+func _light_at(height: float) -> Dictionary:
+	if height <= LIGHT[0][0]:
+		return LIGHT[0][1]
+	for i in range(1, LIGHT.size()):
+		if height <= LIGHT[i][0]:
+			var a: Dictionary = LIGHT[i - 1][1]
+			var b: Dictionary = LIGHT[i][1]
+			var t: float = (height - LIGHT[i - 1][0]) / (LIGHT[i][0] - LIGHT[i - 1][0])
+			var out := {}
+			for k in a:
+				if a[k] is Color:
+					out[k] = (a[k] as Color).lerp(b[k], t)
+				else:
+					out[k] = lerpf(a[k], b[k], t)
+			return out
+	return LIGHT[-1][1]
+
+
+## Hold the clock at `hour` (the DevAgent, tests); -1: back to the clock (or
+## to what time_mode holds).
+func set_hour(hour: float) -> void:
+	_clock_held = hour
+	sun_held = false
+	_clock_tick(0.0, true)
+
+
+## The clock: a phase's START_HOUR when it began, DAY_MINUTES real minutes a
+## day since. The sun moves every frame; the sky, the haze and the ambient
+## light are redone twice a second (the sky's radiance map is not free).
+func _clock_tick(delta: float, now := false) -> void:
+	var hour := _clock_held
+	if hour < 0.0:
+		hour = HELD_HOUR.get(time_mode, -1.0)
+	if hour < 0.0:
+		hour = 13.0
+		if _clock_epoch > 0.0:
+			hour = _clock_base + (Time.get_unix_time_from_system() - _clock_epoch) / 60.0 * (24.0 / DAY_MINUTES)
+	day_hour = fposmod(hour, 24.0)
+	var to_sun := sun_dir_at(day_hour)
+	sun_height = rad_to_deg(asin(to_sun.y))
+	var sun := get_node_or_null("Sun") as DirectionalLight3D
+	if sun == null:
+		return
+	var dark := sun_height < -4.0
+	if not sun_held:
+		# the one light of the sky: the sun, or with it down the moon, high in the north-east
+		if dark:
+			sun.rotation_degrees = Vector3(-48, 215, 0)
+		else:
+			sun.global_transform.basis = Basis.looking_at(-to_sun, Vector3.UP)
+	_light_cd -= delta
+	if now or dark != night or _light_cd <= 0.0:
+		_light_cd = 0.5
+		_apply_light()
+	if dark != night:
+		night = dark
+		_night_switch()
+
+
+## What comes on with the dark and goes out with the day: the players'
+## torches, the street lamps (props.gd), and - by themselves, reading `night` -
+## the vehicles' lamps (car.gd) and the windows (open_world._far_lights).
+func _night_switch() -> void:
+	if is_instance_valid(open_world_node):
+		open_world_node.set("_far_night", -1.0)
+	for p in get_tree().get_nodes_in_group("players"):
+		p.call("set_torch", night)
+	for props in all_props():
+		props.call("set_lamps", night)
+	for v in traffic_root.get_children():        # (a vehicle asleep far off does not look at the hour itself)
+		if v.has_method("_show_lamps"):
+			v.call("_show_lamps")
+
+
+## The sky, the light and the haze at the sun's height now (LIGHT), under
+## the clouds there are (cloud_cover).
+func _apply_light() -> void:
+	var sun := get_node_or_null("Sun") as DirectionalLight3D
+	if sun == null or _sky_mat == null:
+		return
+	var l := _light_at(sun_height)
+	var dark := sun_height < -4.0
+	var closed: float = smoothstep(0.55, 1.0, cloud_cover)
+	var grey: float = closed * smoothstep(-6.0, 4.0, sun_height)      # a closed sky is grey by day, not by night
+	_sky_mat.sky_top_color = (l["top"] as Color).lerp(Color(0.47, 0.52, 0.58), grey)
+	_sky_mat.sky_horizon_color = (l["horizon"] as Color).lerp(Color(0.62, 0.66, 0.7), grey)
+	# under the horizon the sky is the haze the far city fades into: a grey
+	# there stood as a flat wall behind the last buildings, seen from a roof
+	_sky_mat.ground_bottom_color = l["ground"]
+	_sky_mat.ground_horizon_color = l["ground_horizon"]
+	# the stars come out as the sky darkens: an equirectangular sky of them, thinning out towards the hazy horizon
+	var stars: float = smoothstep(-3.0, -9.0, sun_height) * (1.0 - closed)
+	if stars > 0.0 and _stars == null:
+		var img := Image.create(2048, 1024, false, Image.FORMAT_RGB8)
+		img.fill(Color.BLACK)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 51
+		for k in 1800:
+			var y := int(pow(rng.randf(), 0.8) * 470.0)
+			var c: Color = [Color(1, 1, 1), Color(0.8, 0.88, 1.0), Color(1.0, 0.9, 0.75)][rng.randi() % 3] \
+					* pow(rng.randf(), 3.0) * (1.0 - y / 520.0)
+			img.set_pixel(rng.randi() % 2048, y, c)
+		_stars = ImageTexture.create_from_image(img)
+	_sky_mat.sky_cover = _stars if stars > 0.0 else null
+	_sky_mat.sky_cover_modulate = Color(1.6 * stars, 1.6 * stars, 1.6 * stars)
+	_env.ambient_light_sky_contribution = l["contribution"]
+	_env.ambient_light_color = l["ambient"]
+	_env.ambient_light_energy = l["ambient_energy"] + 0.2 * grey
+	_env.tonemap_exposure = l["exposure"]
+	_env.glow_intensity = l["glow"]
+	_env.fog_light_color = (l["fog"] as Color).lerp(Color(0.62, 0.66, 0.7), grey)
+	_env.fog_sun_scatter = l["scatter"]          # the haze is bright towards the sun
+	sun.light_specular = 1.0
+	if dark:
+		# the moon comes up as the last of the dusk goes
+		sun.light_energy = 0.16 * smoothstep(-4.0, -9.0, sun_height)
 		sun.light_color = Color(0.62, 0.72, 1.0)
 	else:
-		_sky_mat.sky_top_color = day["top"]
-		_sky_mat.sky_horizon_color = day["horizon"]
-		# under the horizon the sky is the haze the far city fades into: a grey
-		# there stood as a flat wall behind the last buildings, seen from a roof
-		_sky_mat.ground_bottom_color = day["ground"]
-		_sky_mat.ground_horizon_color = day["ground_horizon"]
-		_sky_mat.sky_cover = null
-		_env.ambient_light_sky_contribution = 0.35
-		_env.ambient_light_color = day["ambient"]
-		_env.ambient_light_energy = day["ambient_energy"]
-		_env.tonemap_exposure = 1.05
-		_env.glow_intensity = 0.6
-		_env.fog_light_color = day["fog"]
-		_env.fog_sun_scatter = day["scatter"]         # the haze is bright towards the sun
-		sun.rotation_degrees = day["sun"]
-		sun.light_energy = day["energy"]
-		sun.light_color = day["light"]
-	# the clouds, and what a closed sky does to the light under it
-	var closed: float = smoothstep(0.55, 1.0, cloud_cover)
-	sun.light_specular = 1.0
-	if not on:
-		sun.light_energy = lerpf(day["energy"], 0.35, closed)
-		# no sun to glint in the puddles behind a closed sky (it showed as a white flare on the wet street)
+		# (under a closed sky the sun is weak, and does not glint in the puddles: it showed as a white flare on the wet street)
+		var full: float = l["energy"]
+		sun.light_energy = lerpf(full, 0.35 * minf(1.0, full), closed) * smoothstep(-1.0, 4.0, sun_height)
 		sun.light_specular = lerpf(1.0, 0.0, smoothstep(0.3, 0.9, closed))
-		sun.light_color = (day["light"] as Color).lerp(Color(0.86, 0.9, 0.96), closed)
-		_sky_mat.sky_top_color = (day["top"] as Color).lerp(Color(0.47, 0.52, 0.58), closed)
-		_sky_mat.sky_horizon_color = (day["horizon"] as Color).lerp(Color(0.62, 0.66, 0.7), closed)
-		_env.ambient_light_energy = lerpf(day["ambient_energy"], day["ambient_energy"] + 0.2, closed)
-		_env.fog_light_color = (day["fog"] as Color).lerp(Color(0.62, 0.66, 0.7), closed)
+		sun.light_color = (l["light"] as Color).lerp(Color(0.86, 0.9, 0.96), closed)
 	if _clouds != null:
 		_clouds.set_shader_parameter("cover", cloud_cover)
 		_clouds.set_shader_parameter("closed", smoothstep(0.8, 1.0, cloud_cover))
 		_clouds.set_shader_parameter("sun_dir", sun.global_transform.basis.z)
-		if on:
-			# lit by the moon and, underneath, by the city
-			_clouds.set_shader_parameter("lit", Color(0.11, 0.115, 0.15))
-			_clouds.set_shader_parameter("shade", Color(0.035, 0.035, 0.05))
-		else:
-			_clouds.set_shader_parameter("lit", (day["cloud_lit"] as Color).lerp(Color(0.7, 0.72, 0.75), closed))
-			_clouds.set_shader_parameter("shade", (day["cloud_shade"] as Color).lerp(Color(0.46, 0.48, 0.52), closed))
-	RenderingServer.global_shader_parameter_set("city_night", 1.0 if on else float(day["windows"]))
-	if is_instance_valid(open_world_node):
-		open_world_node.set("_far_night", -1.0)
-	if torches:                      # (not when only the weather changed)
-		for p in get_tree().get_nodes_in_group("players"):
-			p.call("set_torch", on)
+		# (by night they are lit by the moon and, underneath, by the city)
+		_clouds.set_shader_parameter("lit", (l["cloud_lit"] as Color).lerp(Color(0.7, 0.72, 0.75), grey))
+		_clouds.set_shader_parameter("shade", (l["cloud_shade"] as Color).lerp(Color(0.46, 0.48, 0.52), grey))
+	if not is_instance_valid(open_world_node):
+		RenderingServer.global_shader_parameter_set("city_night", 1.0 if dark else clampf(0.5 - sin(deg_to_rad(sun_height)) / 0.2, 0.0, 1.0))
 
 
 ## The city (and its navmesh bake) only starts when a map is chosen, so
@@ -1285,8 +1375,11 @@ func enter_map(id: String) -> void:
 			await get_tree().process_frame
 		return
 	map_id = id
-	evening = time_mode == "evening"
-	set_night(is_night(id))
+	# the phase's clock starts (a peer that joins later takes the host's hour)
+	_clock_base = _join_hour if _join_hour >= 0.0 else float(START_HOUR.get(id, 13.0))
+	_join_hour = -1.0
+	_clock_epoch = Time.get_unix_time_from_system()
+	_clock_tick(0.0, true)
 	models_warm = false
 	var label := id
 	for m in all_maps():
@@ -1472,8 +1565,9 @@ func _prewarm_container(cam: Camera3D) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func host_map(id: String, mode := "") -> void:
+func host_map(id: String, mode := "", hour := -1.0) -> void:
 	time_mode = mode
+	_join_hour = hour
 	await enter_map(id)
 	await _finish_loading()
 
@@ -1782,7 +1876,7 @@ func _start_game() -> void:
 func _on_peer_connected(id: int) -> void:
 	if multiplayer.is_server():
 		set_difficulty.rpc_id(id, Difficulty.level)
-		host_map.rpc_id(id, map_id, time_mode)
+		host_map.rpc_id(id, map_id, time_mode, day_hour)
 		spawner.spawn({"id": id, "name": "Player %d" % id, "at": _v3(spawn_point)})
 
 
@@ -2910,10 +3004,10 @@ func _build_menu() -> void:
 	var time_select := OptionButton.new()
 	time_select.custom_minimum_size = Vector2(0, 48)
 	time_select.add_theme_font_size_override("font_size", 22)
-	for t in ["Time: as each phase has it", "Time: always day", "Time: late afternoon", "Time: always night"]:
+	for t in ["Time: the clock runs (24 min a day)", "Time: always day", "Time: late afternoon", "Time: always night"]:
 		time_select.add_item(t)
 	time_select.select(["", "day", "evening", "night"].find(time_mode))
-	time_select.tooltip_text = "Some phases are played after dark (when joining, the host's choice is used)"
+	time_select.tooltip_text = "A phase starts at its own hour and the day goes on from there (when joining, the host's choice is used)"
 	time_select.item_selected.connect(func(i): time_mode = ["", "day", "evening", "night"][i])
 	box.add_child(time_select)
 	name_edit = _menu_edit("Your name", Settings.player_name)

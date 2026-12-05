@@ -94,17 +94,25 @@ wheels run in and, before a junction, the oil of waiting engines; the
 paint of the lines and crossings is worn and flaked. It can be wet (`main.set_wet`): darker,
 shining, with puddles.
 
-### Night
+### The day and the night
 
-Some phases are played after dark (`NIGHT_MAPS` in main.gd; the Centro
-Histórico for now). The menu's *Time* choice overrides it for the whole game
-- *as each phase has it*, *always day*, *late afternoon*, *always night* -
-and in a network game the host's choice applies. The late afternoon has the
-sun low in the west over the Guaíba: long shadows, warm light on the
-facades, a golden haze towards the sun and the first lamps on behind the
-windows. A night phase has a starry sky and a little
-moonlight - the streets are dark between the lamps - and what lights the
-city is:
+The clock runs: a day of the game takes 24 minutes, a minute an hour. The
+sun comes up in the east at about six, stands in the north at noon (Porto
+Alegre is in the southern hemisphere) and goes down in the west over the
+Guaíba before seven - the shadows turn and lengthen with it, the light goes
+from white to gold to red, the sky and the haze with it; then the dusk, the
+stars and the moon. Each phase starts at an hour of its own and the day
+goes on from there: the Gasômetro at nine in the morning, the Centro
+Histórico at dusk, the Mercado after lunch, the whole Centro at ten.
+
+The menu's *Time* choice holds the hour instead, for the whole game -
+*the clock runs*, *always day*, *late afternoon* (the sun low over the
+river, long shadows, a golden haze), *always night* - and in a network game
+the host's choice applies; a player who joins takes the host's hour.
+
+After dark the sky is starry with a little moonlight - the streets are dark
+between the lamps - and what lights the city comes on with the dusk and
+goes out at dawn:
 
 - the **street lamps**: a sodium pool of light under each one (the light
   fades out 55-75 m from the camera, the bulb is seen from far off). A lamp

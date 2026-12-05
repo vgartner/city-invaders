@@ -285,7 +285,7 @@ func _m_ping(_p: Dictionary):
 func _m_start_solo(_p: Dictionary):
 	if _player() == null:
 		_main().driven = true
-		if _p.has("time"):                 # "day" / "night"; without it the phase's own
+		if _p.has("time"):                 # "day" / "evening" / "night"; without it the clock runs
 			_main().time_mode = str(_p["time"])
 		await _main()._solo(str(_p.get("map", "")))
 		await get_tree().process_frame
@@ -412,7 +412,7 @@ func _m_get_state(_p: Dictionary):
 	for e in m.enemies_root.get_children():
 		enemies.append({"id": e.name, "pos": _v(e.global_position), "health": e.health})
 	var d = m.director
-	return {"players": players, "enemies": enemies, "design": m.design, "night": m.night,
+	return {"players": players, "enemies": enemies, "design": m.design, "night": m.night, "hour": snappedf(m.day_hour, 0.01),
 			"director": {"phase": d.Phase.keys()[d.phase], "kills": d.kills,
 					"intensity": d.intensity, "enabled": d.is_processing()},
 			"fps": Engine.get_frames_per_second()}
@@ -1955,6 +1955,7 @@ func _m_set_god(p: Dictionary):
 
 func _m_set_sun(p: Dictionary):
 	var sun: DirectionalLight3D = _main().get_node("Sun")
+	_main().sun_held = true            # the clock leaves the light where it is put (main.set_hour(-1) gives it back)
 	sun.rotation_degrees = Vector3(-float(p.get("elevation", 58)), float(p.get("azimuth", 160)), 0)
 	if p.has("energy"):
 		sun.light_energy = p["energy"]

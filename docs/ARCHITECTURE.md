@@ -96,15 +96,23 @@ The server sends a container's moves to a player only after that player
 has confirmed its containers (`have_containers`): an unreliable move can
 overtake the reliable list.
 
-Day and night: `main.set_night` (called by `enter_map` with `is_night(id)`:
-`NIGHT_MAPS` or the menu's `time_mode`, which the host sends with
-`host_map`) sets the sky, the moon or sun, ambient light and haze (the day's
-from `DAYLIGHT`: early afternoon, or the late afternoon when `evening` is
-set by `time_mode` "evening"), the
-`city_night` shader global and the players' torches. What is built per map
-reads `main.night` as it is built: the street lamps' lights (`props.gd`
-`_lamp_light`) and the headlights (`car.gd` `_headlights`), both in the
-group `night_lights`.
+Day and night: `main._clock_tick` (every frame, paused or not) works out
+`day_hour` - a phase's `START_HOUR` when `enter_map` began plus the wall
+clock since, `DAY_MINUTES` a day; or the hour the menu's `time_mode` holds
+(`HELD_HOUR`, sent by the host with `host_map` together with its hour now);
+or `set_hour` - and from it the sun's direction (`sun_dir_at`: east, over
+the north at `NOON_HEIGHT`, west) and `sun_height`. The sun's light turns
+every frame; `_apply_light` redoes the sky, the ambient light, the haze, the
+stars and the clouds' colours twice a second from the `LIGHT` table (rows
+by the sun's height: night, twilight, horizon, late afternoon, day; mixed
+in between), greyed by the cloud cover. Under -4 degrees the one
+directional light becomes the moon and `night` is true; when `night`
+changes `_night_switch` turns the players' torches, the street lamps
+(`props.gd` `set_lamps`: a lamp's light is made the first time it is lit, a
+few a frame) and the vehicles' lamps (`car.gd` `_show_lamps`, which makes
+the headlights at a vehicle's first dusk). The windows follow the sun's
+height by themselves (`open_world._far_lights`, the `city_night` shader
+global). Lamp lights and headlights are in the group `night_lights`.
 
 Traffic lights: `traffic_lights.gd` (`TrafficLights`, static). A signal
 prop (`props.gd` `_signal`) binds to the street-graph node within 34 m and

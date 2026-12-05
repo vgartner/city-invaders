@@ -131,10 +131,21 @@ var _turn_hold := 0.0
 static var _lamp_mats := {}           # "<material id>:<level>" -> the lit material
 
 
+var _beam_box := AABB()               # where the headlights go (size 0: this kind has none)
+var _beams: Array = []                # the headlights, tail lamps and beam of the night (_headlights)
+var _beams_on := false
 func _show_lamps() -> void:
+	var night: bool = get_tree().current_scene.get("night") == true and not _wrecked
+	if night != _beams_on and _beam_box.size != Vector3.ZERO:
+		_beams_on = night
+		if night and _beams.is_empty():
+			var before := get_child_count()
+			_headlights(_beam_box)
+			_beams = get_children().slice(before)
+		for n in _beams:
+			(n as Node3D).visible = night
 	if _lamp_nodes.is_empty():
 		return
-	var night: bool = get_tree().current_scene.get("night") == true and not _wrecked
 	var state := 0 if _wrecked else (lamps & (LAMP_BRAKE | LAMP_REVERSE))
 	if not _wrecked and (Time.get_ticks_msec() % BLINK_MS) < BLINK_MS / 2:
 		state |= lamps & LAMP_HAZARD
@@ -432,8 +443,9 @@ func _build_visual() -> void:
 		_shell = _body_points(model, path)
 	if kind in ["car", "bus", "truck", "lorry"]:
 		_plain_lamps(box)                  # (the fleet's cars have their own: nothing is added)
-	if kind in ["car", "bus", "truck", "motoboy", "lorry"] and get_tree().current_scene.get("night"):
-		_headlights(box)
+	if kind in ["car", "bus", "truck", "motoboy", "lorry"]:
+		_beam_box = box                    # (the headlights are made at the first dusk: _show_lamps)
+		_show_lamps.call_deferred()
 	if kind in ["car", "bus", "truck", "motoboy", "harvester", "lorry"]:
 		# the engine: a modelled one, its loops crossfaded by its speed (engine_sound.gd);
 		# a diesel six for the heavy ones, a single for the motorbike; only heard close by
