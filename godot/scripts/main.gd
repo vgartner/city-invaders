@@ -4929,15 +4929,22 @@ func open_world(ids: String) -> Dictionary:
 
 
 ## The generated buildings' walls baked from the modular kit (osm2gltf
-## --kit-facades, assets/common/facades_kit): their height map turns the flat
-## wall's windows, sills and cornices into depth (parallax) - glTF has no
-## place for it, so it is set here on the materials named kit_<style>_<part>.
+## --kit-facades, assets/common/facades_kit): the materials named
+## kit_<style>_<part> get the kit's shader (shaders/kit_wall.gdshader) - the
+## tile's height map turns the flat wall's windows, sills and cornices into
+## depth (parallax; glTF has no place for it), and behind the glass of a
+## storey or a shop there is a room, its lamp on after dark. The roof line
+## and the windowless wall have no glass: they stay standard materials.
 const KIT_FACADES := "res://assets/common/facades_kit/"
+const KIT_SHADER := preload("res://shaders/kit_wall.gdshader")
 const KIT_PARALLAX := 10.0          # 0.7 m of relief over a 6 m tile
+const KIT_STOREY_M := {"antigo": 3.6, "ecletico": 3.6}      # the others 3.2 (osm2gltf.py KIT_STOREY)
 var _kit_mats: Array = []
+var _kit_shaded := {}               # a tile's standard material -> its shader material
 func _kit_facades(city: Node, more := false) -> void:
 	if not more:
 		_kit_mats.clear()
+		_kit_shaded.clear()
 	for mi in city.find_children("kit_*", "MeshInstance3D", true, false):
 		var base := String(mi.name).get_slice("@", 0)
 		var parts := base.trim_prefix("kit_").split("_")
@@ -4946,26 +4953,50 @@ func _kit_facades(city: Node, more := false) -> void:
 		var tex := KIT_FACADES + parts[0] + "_" + parts[1] + "_height.png"
 		if not ResourceLoader.exists(tex):
 			continue
+		var rooms: bool = parts[1] in ["upper", "ground", "shop"]
 		var mesh: Mesh = (mi as MeshInstance3D).mesh
 		for i in mesh.get_surface_count():
 			var mat := mesh.surface_get_material(i) as StandardMaterial3D
 			if mat == null:
 				continue
-			mat.heightmap_enabled = true
-			mat.heightmap_texture = load(tex)
-			mat.heightmap_scale = KIT_PARALLAX
-			mat.heightmap_deep_parallax = true
-			mat.heightmap_min_layers = 8
-			mat.heightmap_max_layers = 24
-			_kit_mats.append(mat)
+			if not rooms:
+				mat.heightmap_enabled = true
+				mat.heightmap_texture = load(tex)
+				mat.heightmap_scale = KIT_PARALLAX
+				mat.heightmap_deep_parallax = true
+				mat.heightmap_min_layers = 8
+				mat.heightmap_max_layers = 24
+				_kit_mats.append(mat)
+				continue
+			if not _kit_shaded.has(mat):
+				var sm := ShaderMaterial.new()
+				sm.shader = KIT_SHADER
+				sm.set_shader_parameter("albedo_tex", mat.albedo_texture)
+				sm.set_shader_parameter("albedo_color", Vector3(mat.albedo_color.r, mat.albedo_color.g, mat.albedo_color.b))
+				sm.set_shader_parameter("normal_tex", mat.normal_texture)
+				sm.set_shader_parameter("normal_scale", mat.normal_scale)
+				sm.set_shader_parameter("rough_tex", mat.roughness_texture)
+				sm.set_shader_parameter("height_tex", load(tex))
+				sm.set_shader_parameter("height_scale", KIT_PARALLAX)
+				var storey: float = KIT_STOREY_M.get(parts[0], 3.2)
+				sm.set_shader_parameter("cells", Vector2(2.0, 2.0 if parts[1] == "upper" else 1.0))
+				sm.set_shader_parameter("room_m", Vector3(3.0, storey, 4.5))
+				sm.set_shader_parameter("shop", 1.0 if parts[1] == "shop" else 0.0)
+				_kit_shaded[mat] = sm
+				_kit_mats.append(sm)
+			(mi as MeshInstance3D).set_surface_override_material(i, _kit_shaded[mat])
 	set_kit_parallax(KIT_PARALLAX_MODE)
 
 
-## 0 no depth (normal map only), 1 simple parallax (one sample), 2 deep
+## 0 no depth (normal map only), 1 simple parallax (few samples), 2 deep
 ## (steep parallax, several samples a pixel: the costly one).
 const KIT_PARALLAX_MODE := 2
 func set_kit_parallax(mode: int) -> void:
 	for mat in _kit_mats:
+		if mat is ShaderMaterial:
+			(mat as ShaderMaterial).set_shader_parameter("layers_min", [0, 2, 8][clampi(mode, 0, 2)])
+			(mat as ShaderMaterial).set_shader_parameter("layers_max", [0, 4, 24][clampi(mode, 0, 2)])
+			continue
 		(mat as StandardMaterial3D).heightmap_enabled = mode > 0
 		(mat as StandardMaterial3D).heightmap_deep_parallax = mode > 1
 

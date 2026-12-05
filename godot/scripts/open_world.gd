@@ -179,13 +179,15 @@ func _far_windows(mi: MeshInstance3D) -> void:
 ## horizon to 6 under it.
 func _far_lights() -> void:
 	var sun := main.get_node_or_null("Sun") as DirectionalLight3D
-	if sun == null or _far_mats.is_empty():
+	if sun == null:
 		return
 	var up: float = sun.global_transform.basis.z.y          # the sine of the sun's height
 	var night := clampf(0.5 - up / 0.2, 0.0, 1.0)
 	if is_equal_approx(night, _far_night):
 		return
 	_far_night = night
+	# the rooms behind the near buildings' windows too (shaders/kit_wall.gdshader)
+	RenderingServer.global_shader_parameter_set("city_night", night)
 	for m in _far_mats.values():
 		(m as StandardMaterial3D).emission_enabled = night > 0.0
 		(m as StandardMaterial3D).emission_energy_multiplier = 2.5 * night

@@ -464,13 +464,37 @@ a recipe in `bake_facades.py` (`STYLES`) plus its storey height and colours
 in `osm2gltf.py`. Buildings with kit facades and blind walls among them:
 Gasômetro 823 and 1527, centro 754 and 1604, mercado 221 and 460, poa 403
 and 896; no errors in a round on any of them. The
-game sets the height maps on the `kit_*` materials (`_kit_facades` in
-main.gd: deep parallax; `set_kit_parallax(0|1|2)` to compare). Measured
+game gives the `kit_*` materials of storeys and shops the kit's shader
+(`_kit_facades` in main.gd, `shaders/kit_wall.gdshader`): the tile's height
+map as depth (steep parallax; `set_kit_parallax(0|1|2)` to compare), and a
+room behind every pane of glass - see "Rooms behind the windows" below. The
+roof line and the blind wall stay standard materials with the height map. Measured
 with the simulation paused at full resolution: the parallax costs nothing
 visible (145 fps, the cap, in every mode); the new materials add about 250
 draw calls - per material, not per building. Balconies, canopies and air conditioners
 - which a flat wall cannot show from the side - are meant to stand in front
 as real kit pieces, drawn in batches and only near the player.
+
+### Rooms behind the windows
+
+A kit wall is flat; its glass is where the tile's height map says so (the
+bake sets every pane 0.18 m behind the wall: one grey level). Behind that
+glass the shader shows a room without any geometry or texture (interior
+mapping): the tile is a grid of rooms, a bay across and a storey up, and
+the eye's ray is followed into the box of its room - 3 m across, a storey
+high, 4.5 m deep (a shop 7 m) - to the wall, floor or ceiling it ends on.
+The room has its own paint, a cupboard and a picture on the back wall,
+boards on the floor; a shop has shelves with goods and a tiled floor.
+Curtains hang from both sides, drawn as far as each room's number says;
+some are shut. By day the pane is dark glass with the room dim behind it.
+As the sun goes down (`city_night`, a global shader value open_world.gd
+sets together with the far windows) more than half of the rooms and the
+shop windows have their lamp on: the room is lit from its ceiling lamp and
+a drawn curtain glows. Which rooms are lit differs from wall to wall (a
+number from the wall's plane) and is the same on every machine. Seen in
+the Centro by day and with the sun under the horizon: no errors, 92 to 100
+frames a second at the spot looked at (not compared with the build before). Photographed facades have no rooms: the
+game does not know where their windows are.
 
 ### Places: what a building is
 

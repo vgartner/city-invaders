@@ -116,4 +116,4 @@ tiles and the four maps in the repository are.
 - the Farmácias São João shop front from a real photo; more enterable buildings
 - more cities of the interior (Lajeado, Santa Cruz do Sul, Caxias do Sul, Pelotas)
 - a Laçador scan (the UFRGS LDSM laser scan, if its licence allows)
-- weather and night (lamps already light up)
+- weather and night (lamps already light up, and so do the rooms behind kit facades' windows and the far view's)

@@ -37,3 +37,10 @@ Online="*res://scripts/online.gd"
 
 common/physics_interpolation=true
 3d/physics_engine="Jolt Physics"
+
+[shader_globals]
+
+city_night={
+"type": "float",
+"value": 0.0
+}
