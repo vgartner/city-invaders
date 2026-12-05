@@ -29,6 +29,7 @@ from shapely.prepared import prep
 
 sys.path.insert(0, str(Path(__file__).parent))
 import osmcity  # noqa: E402
+import lit_windows  # noqa: E402
 
 U = osmcity.UNITS_PER_M
 GEN_W_M, GEN_H_M = 6.0, 6.4      # procedural facade tile: 2 bays x 2 storeys
@@ -2186,6 +2187,8 @@ def main():
 
     if ATLAS_PX:
         _atlas_photos(batch, images, normals)
+    # the photographed facades' windows that light up at night (lit_windows.py)
+    lit_windows.write(args.out, {int(k.split("_")[1]): im for k, im in images.items() if k.startswith("atlas_")})
     scene = trimesh.Scene()
     n_pieces = 0
     for key in batch.v:

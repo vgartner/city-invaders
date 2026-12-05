@@ -475,7 +475,24 @@ draw calls - per material, not per building. Balconies, canopies and air conditi
 - which a flat wall cannot show from the side - are meant to stand in front
 as real kit pieces, drawn in batches and only near the player.
 
-### Rooms behind the windows
+### Lit windows on photographed facades
+
+A photographed facade is a flat picture: nothing says where its windows
+are. `tools/map/lit_windows.py` looks for them in each atlas page of the
+map - patches darker than the wall round them, compact (at least half of
+their rectangle), window-sized; a long ribbon counts as several panes -
+and writes a picture of the same layout with 45% of them lit, in a lamp's
+yellow, a kitchen's white or a television's blue, brighter towards a lamp:
+`godot/city/<map>.atlas_<n>.lit.jpg` (2048 px, under 100 KB each).
+osm2gltf.py writes them with every build; `lit_windows.py <map>` makes
+them for a map built before. In a night phase open_world.gd
+(`_photo_windows`) sets the picture as the page material's emission. Found:
+1,887 windows in Centro, 619 in Gasômetro, 465 in Mercado, 2,287 in the
+whole Centro. Panes that mirror the sky, windows behind trees and facades
+photographed small stay dark; a dark sign or doorway can light up as a
+window.
+
+## Rooms behind the windows
 
 A kit wall is flat; its glass is where the tile's height map says so (the
 bake sets every pane 0.18 m behind the wall: one grey level). Behind that

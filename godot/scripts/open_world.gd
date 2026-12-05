@@ -175,6 +175,28 @@ func _far_windows(mi: MeshInstance3D) -> void:
 		mi.set_surface_override_material(i, _far_mats[src.resource_name])
 
 
+## The photographed facades are pages of photos (materials atlas_<n> of the
+## tile's model); tools/map/lit_windows.py found their windows and wrote a
+## picture with some of them lit, <id>.atlas_<n>.lit.jpg: the page's emission
+## in a night phase (_far_lights turns it up).
+var _photo_mats := []
+func _photo_windows(city: Node, id: String) -> void:
+	for mi in city.find_children("atlas_*", "MeshInstance3D", true, false):
+		var mesh: Mesh = (mi as MeshInstance3D).mesh
+		for i in mesh.get_surface_count():
+			var m := mesh.surface_get_material(i) as StandardMaterial3D
+			if m == null or _photo_mats.has(m):
+				continue
+			var path := "res://city/%s.%s.lit.jpg" % [id, String(m.resource_name).get_slice("@", 0)]
+			if not m.resource_name.begins_with("atlas_") or not ResourceLoader.exists(path):
+				continue
+			m.emission_texture = load(path)
+			m.emission = Color.WHITE
+			m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+			_photo_mats.append(m)
+			_far_night = -1.0
+
+
 ## The far windows light up in a night phase (main.night), and as the sun
 ## goes down: from 6 degrees over the horizon to 6 under it.
 func _far_lights() -> void:
@@ -191,6 +213,10 @@ func _far_lights() -> void:
 	for m in _far_mats.values():
 		(m as StandardMaterial3D).emission_enabled = night > 0.0
 		(m as StandardMaterial3D).emission_energy_multiplier = 2.5 * night
+	_photo_mats = _photo_mats.filter(func(m): return is_instance_valid(m))
+	for m in _photo_mats:
+		(m as StandardMaterial3D).emission_enabled = night > 0.0
+		(m as StandardMaterial3D).emission_energy_multiplier = 1.6 * night
 
 
 ## A tile's far model shows while the tile itself is not in the tree. The
@@ -488,6 +514,7 @@ func _enter(id: String, t: Dictionary) -> void:
 	main._matte_grass(city)
 	main._add_grass_detail(city)
 	main._kit_facades(city, true)
+	_photo_windows(city, id)
 	main.city_top = maxf(main.city_top, t.get("top", 0.0))    # ships cruise over the tallest roof loaded
 	_wake(t.get("asleep", []))
 	t.erase("asleep")

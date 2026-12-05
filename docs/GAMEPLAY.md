@@ -77,8 +77,9 @@ city is:
   fades out 55-75 m from the camera, the bulb is seen from far off). A lamp
   that is shot out or run over goes dark - the robots' vandalism darkens
   a street;
-- the **windows**: rooms behind the windows of the generated facades and
-  three in ten of the far city's windows (photographed facades stay dark);
+- the **windows**: rooms behind the windows of the generated facades, the
+  windows found in the photographed ones (45% of them lit) and three in ten
+  of the far city's;
 - **headlights** on cars, buses, lorries and motorbikes (a beam of 45 m),
   and red tail lamps;
 - your **torch** (L turns it off and on): a beam where you look, which the
