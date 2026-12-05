@@ -141,6 +141,9 @@ func _lamp(role: String, level: float) -> void:
 	var mi: MeshInstance3D = _lamp_nodes.get(role)
 	if mi == null:
 		return
+	if mi.has_meta("glow"):
+		mi.visible = level >= 5.0          # (after dark the tail lamps are _headlights' own)
+		return
 	if level <= 0.0:
 		mi.material_override = null
 		return
@@ -156,6 +159,52 @@ func _lamp(role: String, level: float) -> void:
 		m.emission_energy_multiplier = level
 		_lamp_mats[key] = m
 	mi.material_override = _lamp_mats[key]
+
+
+## Buses, trucks, lorries and the fallback cars have no lamp nodes in their
+## models: they get plain ones - an amber lamp at each corner, two red brake
+## lamps at the back - that show only while they are on.
+static var _glow_mesh: BoxMesh
+static var _glow_mats := {}
+func _plain_lamps(box: AABB) -> void:
+	if _glow_mesh == null:
+		_glow_mesh = BoxMesh.new()
+		_glow_mesh.size = Vector3(0.22, 0.14, 0.06)
+		for c in [Color(1.0, 0.55, 0.05), Color(1.0, 0.08, 0.04)]:
+			var m := StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.albedo_color = c
+			m.emission_enabled = true
+			m.emission = c
+			m.emission_energy_multiplier = 7.0
+			_glow_mats[c] = m
+	var c0 := box.get_center()
+	var y: float = box.position.y + clampf(box.size.y * 0.3, 0.6, 1.1)
+	var front := c0.z - box.size.z / 2.0 - 0.03
+	var back := c0.z + box.size.z / 2.0 + 0.03
+	var half: float = box.size.x / 2.0
+	var spots := {
+		"lamp_ind_l": [Vector3(c0.x - half + 0.14, y, front), Vector3(c0.x - half + 0.14, y, back)],
+		"lamp_ind_r": [Vector3(c0.x + half - 0.14, y, front), Vector3(c0.x + half - 0.14, y, back)],
+		"lamp_brake": [Vector3(c0.x - half + 0.42, y, back), Vector3(c0.x + half - 0.42, y, back)],
+	}
+	for role in spots:
+		if _lamp_nodes.has(role):
+			continue
+		var group := MeshInstance3D.new()
+		group.name = role
+		group.set_meta("glow", true)
+		group.visible = false
+		for at in spots[role]:
+			var lamp := MeshInstance3D.new()
+			lamp.mesh = _glow_mesh
+			lamp.material_override = _glow_mats[Color(1.0, 0.08, 0.04) if role == "lamp_brake" else Color(1.0, 0.55, 0.05)]
+			lamp.position = at
+			lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			lamp.visibility_range_end = 200.0
+			group.add_child(lamp)
+		add_child(group)
+		_lamp_nodes[role] = group
 
 
 ## Server: hit by another vehicle - hazard lights on, the driver stays put a moment.
@@ -226,7 +275,7 @@ func _headlights(box: AABB) -> void:
 		_tail_mat.albedo_color = Color(1.0, 0.12, 0.08)
 		_tail_mat.emission = Color(1.0, 0.08, 0.05)
 		_tail_mat.emission_energy_multiplier = 3.5
-	for sx in ([] if _lamp_nodes.has("lamp_brake") else [0.0] if kind == "motoboy" else [-1.0, 1.0]):
+	for sx in ([] if _lamp_nodes.has("lamp_brake") and not (_lamp_nodes["lamp_brake"] as Node).has_meta("glow") else [0.0] if kind == "motoboy" else [-1.0, 1.0]):
 		var tail := MeshInstance3D.new()
 		tail.mesh = _beam_mesh
 		tail.material_override = _tail_mat
@@ -322,6 +371,8 @@ func _build_visual() -> void:
 	add_child(cs)
 	_length = _box.size.z
 	_box_centre = box.get_center()
+	if kind in ["car", "bus", "truck", "lorry"]:
+		_plain_lamps(box)                  # (the fleet's cars have their own: nothing is added)
 	if kind in ["car", "bus", "truck", "motoboy", "lorry"] and get_tree().current_scene.get("night"):
 		_headlights(box)
 	if kind in ["car", "bus", "truck", "motoboy", "harvester", "lorry"]:
