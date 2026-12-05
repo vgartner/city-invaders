@@ -200,6 +200,11 @@ func _plain_lamps(box: AABB) -> void:
 		"lamp_ind_r": [Vector3(c0.x + half - 0.14, y, front), Vector3(c0.x + half - 0.14, y, back)],
 		"lamp_brake": [Vector3(c0.x - half + 0.42, y, back), Vector3(c0.x + half - 0.42, y, back)],
 	}
+	# the corners of the box are not the body's: a rounded bonnet or tail ends short of them and the
+	# lamp would hang in the air - each one goes back onto the bodywork that is there at its height
+	for role in spots:
+		for i in (spots[role] as Array).size():
+			spots[role][i] = _on_body(spots[role][i], spots[role][i].z < c0.z, 0.03)
 	for role in spots:
 		if _lamp_nodes.has(role):
 			continue
@@ -217,6 +222,45 @@ func _plain_lamps(box: AABB) -> void:
 			group.add_child(lamp)
 		add_child(group)
 		_lamp_nodes[role] = group
+
+
+## Where a lamp wanted at `want` (a place on the model's bounding box) meets
+## the bodywork: the model's foremost (or rearmost) point near that height and
+## that side, `out` metres proud of it. `want` itself where the model has nothing.
+var _shell := PackedVector3Array()
+func _on_body(want: Vector3, to_front: bool, out: float) -> Vector3:
+	var found := false
+	var z := 0.0
+	for v in _shell:
+		if absf(v.y - want.y) < 0.14 and absf(v.x - want.x) < 0.16 and (not found or (v.z < z if to_front else v.z > z)):
+			z = v.z
+			found = true
+	return Vector3(want.x, want.y, z + (-out if to_front else out)) if found else want
+
+
+## The model's vertices in this vehicle's own space, read once a model file.
+static var _body_cache := {}
+func _body_points(model: Node3D, path: String) -> PackedVector3Array:
+	if _body_cache.has(path):
+		return _body_cache[path]
+	var out := PackedVector3Array()
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh: Mesh = (mi as MeshInstance3D).mesh
+		if mesh == null:
+			continue
+		var rel: Transform3D = (mi as Node3D).transform
+		var up := mi.get_parent()
+		while up != null and up != self:
+			if up is Node3D:
+				rel = (up as Node3D).transform * rel
+			up = up.get_parent()
+		MeshLock.take()
+		var faces := mesh.get_faces()
+		MeshLock.give()
+		for v in faces:
+			out.append(rel * v)
+	_body_cache[path] = out
+	return out
 
 
 ## Server: hit by another vehicle - hazard lights on, the driver stays put a moment.
@@ -277,7 +321,7 @@ func _headlights(box: AABB) -> void:
 		var lamp := MeshInstance3D.new()
 		lamp.mesh = _beam_mesh
 		lamp.material_override = _beam_mat
-		lamp.position = Vector3(c.x + sx * side, y, front - 0.02)
+		lamp.position = _on_body(Vector3(c.x + sx * side, y, front), true, 0.02)
 		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		lamp.visibility_range_end = 250.0
 		add_child(lamp)
@@ -291,7 +335,7 @@ func _headlights(box: AABB) -> void:
 		var tail := MeshInstance3D.new()
 		tail.mesh = _beam_mesh
 		tail.material_override = _tail_mat
-		tail.position = Vector3(c.x + sx * side, y, c.z + box.size.z / 2.0 + 0.02)
+		tail.position = _on_body(Vector3(c.x + sx * side, y, c.z + box.size.z / 2.0), false, 0.02)
 		tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		tail.visibility_range_end = 250.0
 		add_child(tail)
@@ -383,6 +427,8 @@ func _build_visual() -> void:
 	add_child(cs)
 	_length = _box.size.z
 	_box_centre = box.get_center()
+	if kind in ["car", "bus", "truck", "motoboy", "lorry"]:
+		_shell = _body_points(model, path)
 	if kind in ["car", "bus", "truck", "lorry"]:
 		_plain_lamps(box)                  # (the fleet's cars have their own: nothing is added)
 	if kind in ["car", "bus", "truck", "motoboy", "lorry"] and get_tree().current_scene.get("night"):

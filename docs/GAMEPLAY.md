@@ -376,7 +376,8 @@ A repair shop builds a Porongo for a core and a circuit.
   driver stays put for a few seconds first - and, on the one you drive,
   brake and reversing lights. After dark the headlamps and tail lamps are on.
   The fleet's 22 cars light the lamps of their own models; buses, trucks,
-  lorries and the fallback cars show plain lamps at their corners.
+  lorries and the other models without lamps of their own (the police car
+  among them) show plain lamps at their corners, set on the bodywork.
 - Landmarks of the Centro Histórico (Porto Alegre): the Theatro São Pedro,
   the Casa de Cultura Mario Quintana, the MARGS, the Memorial do RS, the
   Chalé da Praça XV, and on Praça da Matriz the Catedral Metropolitana and

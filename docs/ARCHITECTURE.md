@@ -118,6 +118,11 @@ indicators are the hazard lights); every peer lights the model's `lamp_*`
 nodes from it in `_show_lamps` (a lit material per base material and level,
 shared). The AI picks its way out of a junction `SIGNAL_M` before it
 (`_plan_turn`) so that it can indicate; `alarm()` is the bump.
+A model without `lamp_*` nodes gets plain ones (`_plain_lamps`), and at
+night glowing head and tail lamps (`_headlights`): wanted at the corners of
+its bounding box, each is put where the bodywork really is at that height
+and side (`_on_body`, from the model's vertices, read once a model file) -
+a rounded bonnet ends short of the box.
 
 Vehicle finish (`car.gd` `_finish`): clearcoat on every material named
 `paint` (Godot's glTF import drops `KHR_materials_clearcoat`), a contact
