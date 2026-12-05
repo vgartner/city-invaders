@@ -169,7 +169,7 @@
  },
  "Footballer": {
   "extends": "Person",
-  "gait": "own",
+  "gait": "shared",
   "spawn": "pitch",
   "roam": 13,
   "share": 0,

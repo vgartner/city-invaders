@@ -66,7 +66,7 @@ in place (no root motion), looping ones marked so:
 | `dogs/` | own rig: `idle`, `walk`, `run`, `die` |
 
 **Everyone moves the same way.** At runtime every person on the shared rig
-(pedestrians, police, vendors) takes `idle`, `walk` and `sprint` from one
+(pedestrians, police, vendors, the footballers at the pitches) takes `idle`, `walk` and `sprint` from one
 model per sex (`PEOPLE_GAIT` in `scripts/civilian.gd`: `ped_10_student_man_20s`,
 `ped_01_student_woman_20s`), retargeted to its skeleton. A model only adds
 what its role needs: the police their `idle_alert`, `aim`, `fire`, `reload`

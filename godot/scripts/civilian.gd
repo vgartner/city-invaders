@@ -239,7 +239,7 @@ func _shared_gait(model: Node3D, path: String) -> void:
 		return                       # not the shared rig
 	var skel: Skeleton3D = skels[0]
 	_stature = (skel.get_parent() as Node3D).scale.x
-	var donor: String = PEOPLE_GAIT["woman" if path.get_file().contains("woman") else "man"]
+	var donor: String = PEOPLE_GAIT["woman" if path.get_file().contains("woman") or path.get_file().contains("jogadora") else "man"]
 	var root := _anim.get_node(_anim.root_node)
 	var skel_path := str(root.get_path_to(skel))
 	var key := donor + "|" + skel_path
@@ -357,7 +357,7 @@ func _process(delta: float) -> void:
 		return
 	var clip := "sprint" if _speed_est > 2.5 else ("walk" if _speed_est > 0.3 else "idle")
 	if clip == "sprint" and not _anim.has_animation("sprint"):
-		clip = "run"                # the players' and children's packs call it run
+		clip = "run"                # the children's pack calls it run
 	if _anim.current_animation != clip:
 		_anim.play(clip, 0.2)
 	var stride: float = (ANIM_SPRINT if clip == "sprint" else ANIM_WALK) * _stature
