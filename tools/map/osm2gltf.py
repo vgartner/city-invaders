@@ -1984,8 +1984,13 @@ def main():
                 q = line.interpolate(dd)
                 if near_kerb.contains(q):
                     lamps.append((q.x, q.y))
+    # a park's lawn, just above the plain ground - but not over a street: OpenStreetMap often
+    # draws a park out to the centre line of the street beside it, and half the carriageway
+    # was grass
     for park in parks:
-        batch.poly(pbr("grass"), list(park.exterior.coords), 0.03, tile("grass")[0])
+        for lawn in parts_of(park.difference(asphalt_area.buffer(0.02))):
+            if lawn.area > 0.5:
+                batch.polygon(pbr("grass"), lawn, 0.03, tile("grass")[0])
     # the paved paths across lawns and parks (footways, cycleways, steps; not the
     # sidewalks along streets, drawn above, nor dirt or grass tracks): the Orla's
     # lamps stood in plain grass, the walks they light not drawn. Just above the

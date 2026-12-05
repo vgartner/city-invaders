@@ -189,6 +189,8 @@ it to know which OSM building is where (map editor, DevAgent `selection`).
 - **ground surfaces**: asphalt only on the carriageway - each car street as
   wide as OSM says (`width`, else `lanes` x 3.2 m, else a width by its
   kind, `CARRIAGEWAY_M`, narrower one-way) - and on surface car parks;
+  a park's lawn stops at the asphalt (OSM often draws a park out to the
+  centre line of the street beside it: half the carriageway was grass);
   paving on pedestrian ways, squares and pedestrian areas - small setts
   (`PavingStones138`), and large light concrete slabs (`PavingStones126A`)
   on a pedestrian street OSM tags `surface=paving_stones` (the Rua dos
