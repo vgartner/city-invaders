@@ -5093,6 +5093,51 @@ func open_world(ids: String) -> Dictionary:
 	return {"added": added}
 
 
+## How wet the streets are, 0 dry .. 1 after rain: every road shader reads it.
+var wet := 0.0
+func set_wet(amount: float) -> void:
+	wet = clampf(amount, 0.0, 1.0)
+	RenderingServer.global_shader_parameter_set("city_wet", wet)
+
+
+## The carriageway gets shaders/asphalt.gdshader in place of the map's plain
+## asphalt material (its textures stay): wear, stains and cracks placed in
+## world coordinates, and the wet street of a rainy day.
+const ROAD_SHADER := preload("res://shaders/asphalt.gdshader")
+var _road_mats := {}             # the map's material -> the shader material
+var _road_noise: NoiseTexture2D
+func _road_surface(city: Node) -> void:
+	if _road_noise == null:
+		var noise := FastNoiseLite.new()
+		noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		noise.frequency = 0.014
+		noise.fractal_octaves = 4
+		noise.seed = 23
+		_road_noise = NoiseTexture2D.new()
+		_road_noise.width = 512
+		_road_noise.height = 512
+		_road_noise.seamless = true
+		_road_noise.generate_mipmaps = true
+		_road_noise.noise = noise
+	for mi in city.find_children("asphalt*", "MeshInstance3D", true, false):
+		var mesh: Mesh = (mi as MeshInstance3D).mesh
+		for i in (mesh.get_surface_count() if mesh != null else 0):
+			var mat := mesh.surface_get_material(i) as StandardMaterial3D
+			if mat == null:
+				continue
+			if not _road_mats.has(mat):
+				var sm := ShaderMaterial.new()
+				sm.shader = ROAD_SHADER
+				sm.set_shader_parameter("albedo_tex", mat.albedo_texture)
+				sm.set_shader_parameter("normal_tex", mat.normal_texture)
+				sm.set_shader_parameter("rough_tex", mat.roughness_texture)
+				sm.set_shader_parameter("noise_tex", _road_noise)
+				sm.set_shader_parameter("roughness", mat.roughness)
+				sm.set_shader_parameter("normal_scale", mat.normal_scale)
+				_road_mats[mat] = sm
+			mesh.surface_set_material(i, _road_mats[mat])
+
+
 ## The generated buildings' walls baked from the modular kit (osm2gltf
 ## --kit-facades, assets/common/facades_kit): the materials named
 ## kit_<style>_<part> get the kit's shader (shaders/kit_wall.gdshader) - the

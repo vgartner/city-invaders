@@ -70,6 +70,13 @@ Clouds drift over the city, lit on the side of the sun. A round has fair
 weather for now; the game can also show a clear, a cloudy and an overcast
 sky (grey light, no hard shadows) - `main.set_weather`, the base for rain.
 
+### Streets
+
+The asphalt is not one even tar: stretches of it are older and paler,
+others darker, with stains and cracked places, besides the mended patches
+and trenches the map itself has. It can be wet (`main.set_wet`): darker,
+shining, with puddles.
+
 ### Night
 
 Some phases are played after dark (`NIGHT_MAPS` in main.gd; the Centro

@@ -134,6 +134,15 @@ is not redone every frame). `main.set_weather("clear" | "fair" | "cloudy" |
 the sky and haze go grey, at 1 the clouds are a closed deck. `set_night`
 works the colours out for both.
 
+The carriageway: `main._road_surface(city)` (called by `open_world.gd` when
+a map tile comes in) puts `shaders/asphalt.gdshader` on the map's
+`asphalt*` meshes in place of their plain material, keeping its textures.
+The shader breaks the tile's repeat (the same texture read again, turned
+and larger) and adds, placed by world position from one noise texture,
+lighter and darker stretches, stains and cracks. The global shader uniform
+`city_wet` (0 dry .. 1, `main.set_wet`) darkens the tar and fills the low
+places with water that mirrors the sky.
+
 Street furniture (`props.gd`) makes no network calls of its own: a lamp
 shot out or a bin run over is the scene's call (`main.prop_down`, by the
 tile's id), so it reaches a peer whether or

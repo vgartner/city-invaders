@@ -213,7 +213,8 @@ it to know which OSM building is where (map editor, DevAgent `selection`).
   along a street a piece of the carriageway in another tone of it: a
   mended patch, or a trench of pipe works along or across the street,
   blacker where new, paler where worn - cut out of the asphalt and laid at
-  its level, placed by a fixed seed), the sidewalks' stone
+  its level, placed by a fixed seed; the game adds wear, stains and
+  cracks in a shader, see ARCHITECTURE.md), the sidewalks' stone
   lighter, flatter and matte, the slabs matte. A slab street of 28 m or
   more has a band of red-brown paving across it every 14 m and a yellow
   tactile strip 3.2 m to each side of its line (the slab material in those

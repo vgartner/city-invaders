@@ -44,3 +44,7 @@ city_night={
 "type": "float",
 "value": 0.0
 }
+city_wet={
+"type": "float",
+"value": 0.0
+}
