@@ -955,6 +955,27 @@ for _n in list(PAINTED) + ["brick", "concrete"]:
     PBR[f"ground_{_n}"] = (f"GroundFloor_{_n}", 8.0, GROUND_M)
 
 
+# roofs read from an aerial image (tools/map/roofs.py): the kind picks the
+# material, the colour the nearest of a few shades of it - a shade is a
+# texture set of its own, so there are few
+ROOF_SHADES = {
+    "tile": ("tile_roof", 0.7, [(146, 82, 58), (176, 104, 74), (200, 130, 98)]),
+    "flat": ("concrete_roof", 0.85, [(86, 84, 80), (118, 115, 108), (148, 144, 136), (176, 172, 163)]),
+    "metal": ("concrete_roof", 0.9, [(198, 196, 190), (226, 224, 218)]),
+}
+
+
+def roof_material(pbr, roof, h):
+    """The roof of a building h metres high: as the aerial image shows it
+    (roof: [kind, "rrggbb"]), else tiles on a low one and a slab on the rest."""
+    if not roof:
+        return pbr("tile_roof") if h <= 6 else pbr("concrete_roof")
+    base, strength, shades = ROOF_SHADES[roof[0]]
+    lum = max(int(roof[1][i:i + 2], 16) for i in (0, 2, 4))
+    k = min(range(len(shades)), key=lambda j: abs(max(shades[j]) - lum))
+    return pbr(f"{base}@{roof[0]}{k}", tint=shades[k], tint_strength=strength)
+
+
 # facade tiles baked from the modular kit (tools/blender/bake_facades.py): key ->
 # ("kit:<file prefix>", tile width m, tile height m); storeys per style
 KIT_STOREY = {"antigo": 3.6, "ecletico": 3.6, "residencial": 3.2, "sacada": 3.2,
@@ -1158,6 +1179,9 @@ def main():
         models = {k: v["model"] for k, v in blds.items() if v.get("model")}
         fits = {k: v for k, v in blds.items() if v.get("model")}
         films = {k: v["film"] for k, v in blds.items() if v.get("film")}
+    # what the aerial image shows of every roof (tools/map/roofs.py), beside the OSM file
+    roofs_file = Path(args.osm).with_name(Path(args.osm).stem + "_roofs.json")
+    roofs = json.loads(roofs_file.read_text())["roofs"] if roofs_file.exists() else {}
     if args.corridor:
         args.osm = _centred_osm(args.osm, args.lat, args.lon)
     area, buildings, parks, streets = osmcity.load(args.osm, args.lat, args.lon, args.half, args.bounds, heights,
@@ -1658,7 +1682,7 @@ def main():
                     wall(batch, gkey, p0, p1, top, L / tw, (h - GROUND_M) / th, 0.0, GROUND_M, top_abs=True)
                 else:
                     wall(batch, gk, p0, p1, top, L / 8.0, h / GROUND_M, -0.6 / GROUND_M, -0.6, top_abs=True)
-        roof = pbr("tile_roof") if h <= 6 else pbr("concrete_roof")
+        roof = roof_material(pbr, roofs.get(tags.get("@id")), h)
         batch.poly(roof, list(poly.exterior.coords), top, tile(roof)[0], absolute=True)
         if h >= OCCLUDER_MIN_H and poly.area > 40.0:
             core = poly.buffer(-0.6, join_style=2)

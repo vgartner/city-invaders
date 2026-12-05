@@ -38,3 +38,6 @@ godot/city/centro_world*
 # a tile's baked navigation mesh, kept by the game the first time it is played
 godot/city/*.nav.res
 maps/centro_world_*/
+
+# the aerial image the roofs are read from (tools/map/roofs.py): read only, not redistributed
+maps/*/aerial/

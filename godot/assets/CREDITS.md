@@ -22,6 +22,7 @@
 | Ground elevation | Copernicus GLO-30 DEM © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA | Copernicus DEM licence |
 | Expansion pack: pigeons, street vendors and stalls, historic tram, URB-D3 drone, URB-H9 mech, police officers (`assets/common/pigeons`, `assets/common/enemies/drone`, `assets/common/enemies/mech`, `assets/rio_grande_do_sul/{vendors,stalls,tram,police}`) | Generated for this project (people from [MakeHuman](https://github.com/makehumancommunity/makehuman) CC0 assets; see each README.txt) | — |
 | Map data | © OpenStreetMap contributors | ODbL |
+| Roof kinds and colours (`maps/*/data/*_roofs.json`) | read from a Maxar Open Data Program satellite image of 2 February 2024 (© Maxar Technologies), through OpenAerialMap | CC BY-NC 4.0 |
 | Street-level facade photos | © Mapillary contributors | CC-BY-SA 4.0 |
 | Gaúcho pack: horseman, homem pilchado, Rio Grande do Sul flag, chimarrão kit, chaleira, churrasqueira, carreta, cerca, barril, panela no tripé (`assets/rio_grande_do_sul/horses`, `assets/rio_grande_do_sul/gaucho`, `assets/rio_grande_do_sul/people/ped_20_gaucho_pilchado.glb`) | Generated for this project (people from MakeHuman CC0, horse from Innerscene "Horse Standing" CC0; flag after the official image of the State of Rio Grande do Sul) | CC0 sources |
 | Laçador monument (`assets/rio_grande_do_sul/gaucho/lacador_monumento_com_pedestal.glb`) | A modelled reconstruction from photographs of Antônio Caringi's statue (not the UFRGS scan) | — |

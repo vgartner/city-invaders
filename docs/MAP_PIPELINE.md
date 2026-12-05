@@ -496,6 +496,34 @@ the Centro by day and with the sun under the horizon: no errors, 92 to 100
 frames a second at the spot looked at (not compared with the build before). Photographed facades have no rooms: the
 game does not know where their windows are.
 
+### Roofs from an aerial image
+
+`tools/map/roofs.py <map>` reads what every building's roof is from an
+aerial image and writes `<osm file>_roofs.json` beside the map's OSM file:
+`{"way/123": ["tile" | "flat" | "metal", "rrggbb"]}`. With `--download
+--cog <url>` it first fetches the part of a cloud-optimised GeoTIFF over
+the maps built from that OSM file (one request to a TiTiler server) into
+`maps/<map>/aerial/`, which is git-ignored: the image is data, not a
+texture. For each footprint, a little in from its rim, the pixels that are
+not in shadow are sorted - fired clay (red to orange), bright and
+colourless (sheet metal, a white membrane), the rest (a slab, fibre
+cement) - and the roof is tiles from 38 % clay, metal from 45 % bright,
+else flat; the colour is the median of that kind's pixels. A satellite
+looks from the side, so a tower's roof lies metres from its footprint: the
+tool finds the lean (metres of shift per metre of height) under which the
+tall buildings' footprints hold the most even colour, and reads every roof
+where it is (Porto Alegre's scene: 0.4 m west and 0.2 m north per metre).
+
+`osm2gltf.py` roofs a building by that file (`ROOF_SHADES`: the kind picks
+tiles or concrete, the colour the nearest of three, four or two shades - a
+shade is a texture set, so there are few); without the file, or for a
+building not in it, tiles on a building up to 6 m and a slab on the rest,
+as before. Porto Alegre's image is a Maxar scene of 2 February 2024
+(30 cm, CC BY-NC 4.0, [LICENSING.md](LICENSING.md)): 1,041 roofs round the
+Gasômetro (106 tiles, 573 flat, 362 metal) and 1,712 in the Centro's data
+(162, 831, 721). Not read yet: the ridge's direction (roofs are still
+flat), and the far view's roofs.
+
 ### Places: what a building is
 
 `godot/assets/place_kinds.json` says which OSM tags make a *place* - fuel

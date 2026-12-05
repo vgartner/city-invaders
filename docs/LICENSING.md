@@ -17,7 +17,15 @@ City Invaders is free software and has to stay open.
 | Mapillary photos and facade textures made from them | CC BY-SA 4.0 | © Mapillary contributors |
 | Wikimedia Commons photos | per file (mostly CC BY-SA) | `maps/*/facades/commons_credits.txt` |
 | Copernicus GLO-30 DEM | Copernicus DEM licence | in CREDITS.md |
+| Maxar Open Data Program satellite image (Porto Alegre, 2 February 2024, through OpenAerialMap) and the roofs read from it (`maps/*/data/*_roofs.json`) | CC BY-NC 4.0 | Maxar Open Data Program; in CREDITS.md |
 | Poly Haven, ambientCG, Kenney, MakeHuman | CC0 | none required |
+
+The satellite image is only read (`tools/map/roofs.py`: is a roof tiles, a
+slab or sheet metal, and what colour) - it is not in the repository and no
+pixel of it is in the game. Its licence is non-commercial, and so is the
+roofs file made from it: whoever distributes the maps commercially leaves
+`*_roofs.json` out and rebuilds them (the roofs then fall back to tiles on
+low buildings and slabs on the rest).
 
 Google Maps and Street View imagery is not allowed: Google's terms forbid
 copying it into other products.
