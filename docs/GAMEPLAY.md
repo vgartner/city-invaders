@@ -66,6 +66,12 @@ street corner of the next map.
 
 ### Sky
 
+Looking towards the sun dazzles: a white-hot core with a wide warm glow that
+washes the sky out round it, a faint star of rays and the lens's small
+reflections across the picture. It goes out as the sun passes behind a
+building, a bus or a closed sky, and the haze in the distance is brighter
+on the sun's side. (`Tune.sun_glare` 0 turns it off.)
+
 Clouds drift over the city, lit on the side of the sun. A round has fair
 weather; the game can also show a clear, a cloudy and an overcast sky (grey
 light, no hard shadows) - `main.set_weather`.

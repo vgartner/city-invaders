@@ -146,6 +146,15 @@ needed). A collision in `_drive` with a vehicle or anything solid calls
 (`tools/assets/gen_crash.py`).
 Levels: `Tune.engine_*`, `Tune.tyre_*`.
 
+The sun's glare: `main._setup_sun_glare` adds a quad over the whole view
+with `shaders/sun_glare.gdshader` (added to the picture before tone mapping,
+so the glow blooms): core, glow, veil, a star of rays and three lens
+reflections round the sun's place on screen, which the shader works out from
+`sun_dir`. `_sun_glare_tick` casts five rays from the camera at the sun's
+disc (world, vehicles, roofs) every frame; the part that gets through, times
+what the clouds and the rain leave, is the shader's `amount`. The haze
+glows towards the sun through the environment's `fog_sun_scatter`.
+
 Clouds and weather: `main._setup_clouds` adds one quad pinned to the far
 plane with `shaders/clouds.gdshader` - a drifting sheet of cloud read from a
 noise texture along the view's ray, drawn over the sky and behind the city

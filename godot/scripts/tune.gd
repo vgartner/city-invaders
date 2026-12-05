@@ -15,6 +15,7 @@ var tyre_driving_db := 3.0            # on top of that for the vehicle you drive
 var skid_db := -3.0                   # tyres sliding, at their loudest
 var crash_db := 0.0                   # vehicle crashes, on top of what the speed of the hit gives
 var showers := true                   # rain showers by the clock (main.gd); false: only main.set_rain
+var sun_glare := 1.0                 # the sun in the eye: 0 none .. 1 (shaders/sun_glare.gdshader)
 var pigeon_spook_m := 3.5             # walk this close and the flock flies off
 var police_range_m := 35.0            # officers engage robots this far away
 var police_damage := 8.0              # per hit on a robot

@@ -273,6 +273,7 @@ func _process(delta: float) -> void:
 	_dynamic_resolution(delta)
 	_performance_guard(delta)
 	_weather_tick(delta)       # (the weather goes on over a paused world)
+	_sun_glare_tick(delta)
 	if get_tree().paused:
 		return                 # no spawning in a paused world (design mode, Esc): they would hang in the air
 	_bubble(delta)
@@ -382,8 +383,56 @@ func _setup_environment() -> void:
 	sun.shadow_blur = 1.5
 	add_child(sun)
 	_setup_clouds()
+	_setup_sun_glare()
 	set_night(false)
 	apply_graphics()
+
+
+## The sun in the eye: shaders/sun_glare.gdshader on a quad over the whole
+## view - the white core, the glow, a veil over the sky round it, a star of
+## rays and the lens's reflections. `_sun_seen` is how much of the disc is in
+## sight: five rays at it from the camera, so it goes out behind a building
+## and comes back as the edge passes; a closed sky and the rain put it out,
+## and there is none by night (the moon is no glare).
+var _glare: ShaderMaterial
+var _sun_seen := 0.0
+const SUN_RAYS: Array[Vector2] = [Vector2.ZERO, Vector2(0.006, 0.0), Vector2(-0.006, 0.0), Vector2(0.0, 0.006), Vector2(0.0, -0.006)]
+func _setup_sun_glare() -> void:
+	_glare = ShaderMaterial.new()
+	_glare.shader = preload("res://shaders/sun_glare.gdshader")
+	_glare.render_priority = 100               # after every other see-through thing
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2, 2)
+	var mi := MeshInstance3D.new()
+	mi.name = "SunGlare"
+	mi.mesh = quad
+	mi.material_override = _glare
+	mi.custom_aabb = AABB(Vector3.ONE * -1e6, Vector3.ONE * 2e6)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+func _sun_glare_tick(delta: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	var sun := get_node_or_null("Sun") as DirectionalLight3D
+	if _glare == null or cam == null or sun == null:
+		return
+	var to_sun: Vector3 = sun.global_transform.basis.z
+	var sky: float = 0.0 if night else (1.0 - smoothstep(0.45, 0.95, cloud_cover)) * (1.0 - 0.8 * rain)
+	var seen := 0.0
+	if sky > 0.01 and to_sun.dot(-cam.global_transform.basis.z) > 0.2:
+		var space := get_world_3d().direct_space_state
+		var side: Vector3 = to_sun.cross(Vector3.UP).normalized()
+		var up: Vector3 = side.cross(to_sun)
+		for o in SUN_RAYS:
+			var dir: Vector3 = (to_sun + side * o.x + up * o.y).normalized()
+			var q := PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position + dir * 700.0, 1 | 16 | 64)
+			if space.intersect_ray(q).is_empty():
+				seen += 1.0 / SUN_RAYS.size()
+	_sun_seen = move_toward(_sun_seen, seen * sky, delta * 5.0)
+	_glare.set_shader_parameter("sun_dir", to_sun)
+	_glare.set_shader_parameter("amount", _sun_seen * Tune.sun_glare)
+	_glare.set_shader_parameter("tint", sun.light_color * Color(1.0, 0.94, 0.8))     # the haze it shines through is warm
 
 
 ## The clouds: a quad pinned to the far plane with shaders/clouds.gdshader on
@@ -674,6 +723,7 @@ func set_night(on: bool, torches := true) -> void:
 		_env.tonemap_exposure = 1.15
 		_env.glow_intensity = 0.75
 		_env.fog_light_color = Color(0.07, 0.07, 0.09)
+		_env.fog_sun_scatter = 0.0
 		# the moon, high in the north-east
 		sun.rotation_degrees = Vector3(-48, 215, 0)
 		sun.light_energy = 0.16
@@ -692,6 +742,7 @@ func set_night(on: bool, torches := true) -> void:
 		_env.tonemap_exposure = 1.05
 		_env.glow_intensity = 0.6
 		_env.fog_light_color = Color(0.78, 0.84, 0.92)
+		_env.fog_sun_scatter = 0.35         # the haze is bright towards the sun
 		# Porto Alegre, early afternoon: sun high in the north (southern hemisphere)
 		sun.rotation_degrees = Vector3(-58, 160, 0)
 		sun.light_energy = 1.4
