@@ -98,7 +98,9 @@ overtake the reliable list.
 
 Day and night: `main.set_night` (called by `enter_map` with `is_night(id)`:
 `NIGHT_MAPS` or the menu's `time_mode`, which the host sends with
-`host_map`) sets the sky, the moon or sun, ambient light and haze, the
+`host_map`) sets the sky, the moon or sun, ambient light and haze (the day's
+from `DAYLIGHT`: early afternoon, or the late afternoon when `evening` is
+set by `time_mode` "evening"), the
 `city_night` shader global and the players' torches. What is built per map
 reads `main.night` as it is built: the street lamps' lights (`props.gd`
 `_lamp_light`) and the headlights (`car.gd` `_headlights`), both in the

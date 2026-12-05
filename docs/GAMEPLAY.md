@@ -98,8 +98,11 @@ shining, with puddles.
 
 Some phases are played after dark (`NIGHT_MAPS` in main.gd; the Centro
 Histórico for now). The menu's *Time* choice overrides it for the whole game
-- *as each phase has it*, *always day*, *always night* - and in a network
-game the host's choice applies. A night phase has a starry sky and a little
+- *as each phase has it*, *always day*, *late afternoon*, *always night* -
+and in a network game the host's choice applies. The late afternoon has the
+sun low in the west over the Guaíba: long shadows, warm light on the
+facades, a golden haze towards the sun and the first lamps on behind the
+windows. A night phase has a starry sky and a little
 moonlight - the streets are dark between the lamps - and what lights the
 city is:
 
