@@ -45,6 +45,7 @@ LAMP_SPACING_M = 25.0
 # surfaces that are not drawn as paving
 PATH_WIDTH_M = {"footway": 2.0, "path": 1.6, "cycleway": 2.5, "steps": 2.0, "bridleway": 2.0}
 UNPAVED = {"grass", "dirt", "ground", "earth", "mud", "sand", "unpaved", "grass_paver", "woodchips"}
+LAMP_DARK_M = 19.0             # a street point further than this from every lamp gets one of its own
 LAMP_MIN_GAP_M = 14.0          # no two street lamps closer (the two kerbs of a street are ~10-15 m apart)
 LAMP_MIN_WALK_M2 = 40.0        # sidewalk scraps smaller than this get no lamp
 RAMP_M = 0.35               # collision ramp width replacing the curb step
@@ -3045,6 +3046,31 @@ def _street_props(osm, proj, area, footprint, sidewalks, parks, asphalt_area, pe
         pr["yaw"] = float(yaw)
         faced += 1
     print(f"street furniture turned to its street or walk: {faced}")
+    # streets no kerb lamp reaches - pedestrian streets and squares have no
+    # raised walk, wide avenues a dark middle - get lamps along their line,
+    # left and right in turn. Last of all, so nothing else moves for them
+    lit = [(q["pos"][0], -q["pos"][2]) for q in props if q["type"] == "lamp"]
+    added = 0
+    for ln in [l for _, l in named] + list(ped_lines):
+        side = 1.0
+        for d in np.arange(LAMP_SPACING_M / 2, ln.length, LAMP_SPACING_M / 2):
+            pt = ln.interpolate(d)
+            if not inside.contains(pt) or any(math.hypot(pt.x - a, pt.y - b) < LAMP_DARK_M for a, b in lit):
+                continue
+            q = ln.interpolate(min(ln.length, d + 0.5))
+            tl = math.hypot(q.x - pt.x, q.y - pt.y) or 1.0
+            nx, ny = -(q.y - pt.y) / tl, (q.x - pt.x) / tl
+            for shift in (4.5 * side, -4.5 * side, 3.0 * side, -3.0 * side, 6.5 * side, -6.5 * side):
+                x, y = pt.x + nx * shift, pt.y + ny * shift
+                at = Point(x, y)
+                if blocked.contains(at) or not clear_of_lanes(x, y):
+                    continue
+                if add("lamp", x, y, CURB_M if raised.contains(at) else 0.0, yaw=0.0, r=0.5):
+                    lit.append((x, y))
+                    added += 1
+                    side = -side
+                    break
+    print(f"lamps along streets without a kerb lamp: {added}")
     return props
 
 

@@ -327,7 +327,7 @@ it to know which OSM building is where (map editor, DevAgent `selection`).
   before, 4 after (those more than 4 m off, most with an open lot on one
   side), and nine of ten are now within 0.5 m (3.1 m before)
 - paved paths across lawns and parks (OSM footways, paths, cycleways and steps that are not street sidewalks or dirt tracks) drawn as paving
-- props from OSM nodes plus generated lamps (on the kerb side of sidewalks only; no two lamps, OSM's own included, closer than 14 m), trees where OSM has them,
+- props from OSM nodes plus generated lamps (on the kerb side of sidewalks; no two lamps, OSM's own included, closer than 14 m; then along every named or pedestrian street that is still more than 19 m from a lamp - pedestrian streets and squares have no kerb - left and right in turn), trees where OSM has them,
   street name signs at corners, stalls and the tram on promenades
 - the road graph for traffic, crowd points for pedestrians, a spawn point
 
