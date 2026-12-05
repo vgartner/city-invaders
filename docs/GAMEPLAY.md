@@ -79,9 +79,11 @@ city is:
   a street;
 - the **windows**: rooms behind the windows of the generated facades and
   three in ten of the far city's windows (photographed facades stay dark);
-- **headlights** on cars, buses, lorries and motorbikes;
+- **headlights** on cars, buses, lorries and motorbikes (a beam of 45 m),
+  and red tail lamps;
 - your **torch** (L turns it off and on): a beam where you look, which the
-  other players see too.
+  other players see too. It goes off while you drive - the headlights light
+  the way - and comes back when you get out.
 
 Robots' eyes and the antenna's warning lamp glow as they do by day.
 

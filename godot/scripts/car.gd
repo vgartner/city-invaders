@@ -89,9 +89,11 @@ func _ready() -> void:
 
 
 ## After dark: one beam ahead of the vehicle (no shadow, fading out with
-## distance) and the two lamps it comes from - a motorbike has one.
+## distance), the two lamps it comes from and two red tail lamps - a
+## motorbike has one of each.
 static var _beam_mesh: SphereMesh
 static var _beam_mat: StandardMaterial3D
+static var _tail_mat: StandardMaterial3D
 func _headlights(box: AABB) -> void:
 	if _beam_mesh == null:
 		_beam_mesh = SphereMesh.new()
@@ -117,14 +119,29 @@ func _headlights(box: AABB) -> void:
 		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		lamp.visibility_range_end = 250.0
 		add_child(lamp)
+	# tail lamps: what shows a vehicle seen from behind
+	if _tail_mat == null:
+		_tail_mat = _beam_mat.duplicate()
+		_tail_mat.albedo_color = Color(1.0, 0.12, 0.08)
+		_tail_mat.emission = Color(1.0, 0.08, 0.05)
+		_tail_mat.emission_energy_multiplier = 3.5
+	for sx in ([0.0] if kind == "motoboy" else [-1.0, 1.0]):
+		var tail := MeshInstance3D.new()
+		tail.mesh = _beam_mesh
+		tail.material_override = _tail_mat
+		tail.position = Vector3(c.x + sx * side, y, c.z + box.size.z / 2.0 + 0.02)
+		tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		tail.visibility_range_end = 250.0
+		add_child(tail)
 	var beam := SpotLight3D.new()
 	beam.position = Vector3(c.x, y, front - 0.1)
-	beam.rotation_degrees.x = -6.0
+	beam.rotation_degrees.x = -4.0
 	beam.light_color = Color(1.0, 0.95, 0.84)
-	beam.light_energy = 5.0
-	beam.spot_range = 26.0
-	beam.spot_angle = 34.0
-	beam.spot_attenuation = 0.8
+	beam.light_energy = 14.0
+	beam.spot_range = 45.0
+	beam.spot_angle = 38.0
+	beam.spot_attenuation = 0.5
+	beam.spot_angle_attenuation = 0.7
 	beam.light_specular = 0.2
 	beam.distance_fade_enabled = true
 	beam.distance_fade_begin = 55.0

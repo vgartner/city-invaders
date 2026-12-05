@@ -113,12 +113,15 @@ var _fire_cd := 0.0
 var _reload_left := 0.0
 var _muzzle: OmniLight3D
 var _torch: SpotLight3D
+var _torch_was := false
 
 
 ## Night phases: the torch comes on with the dark (main.set_night); the
 ## "torch" key turns the player's own off and on.
 func set_torch(on: bool) -> void:
-	if _torch:
+	if _torch and vehicle != null:      # driving: for when the player gets out
+		_torch_was = on
+	elif _torch:
 		_torch.visible = on
 
 
@@ -630,7 +633,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and Settings.is_event(event, "torch") \
-			and get_tree().current_scene.get("night") and not design:
+			and get_tree().current_scene.get("night") and not design and vehicle == null:
 		_torch.visible = not _torch.visible
 		torch_state.rpc(_torch.visible)
 		get_viewport().set_input_as_handled()
@@ -895,6 +898,8 @@ func entered_vehicle(car_name: String) -> void:
 	vehicle = get_tree().current_scene.traffic_root.get_node_or_null(car_name)
 	if vehicle == null:
 		return
+	_torch_was = _torch.visible        # driving, the headlights light the way: the torch lit the street behind the chase camera
+	_torch.visible = false
 	_saved_layers = Vector2i(collision_layer, collision_mask)
 	_chase_yaw = 0.0
 	_chase_pitch = 0.0
@@ -930,6 +935,7 @@ func left_vehicle(at: Vector3) -> void:
 	if is_instance_valid(vehicle):
 		vehicle.radio_on = false
 	vehicle = null
+	_torch.visible = _torch_was and bool(get_tree().current_scene.get("night"))
 	if _radio:
 		_radio.stop()
 	global_position = at
