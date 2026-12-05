@@ -980,7 +980,12 @@ func remove_near(at: Vector2, r := 1.0) -> int:
 
 ## Server: a vehicle of `mass` drove into a prop body at `speed` along `dir`.
 ## True when it went over (the vehicle drives on), false when it holds.
-func crush(body: Node, mass: float, speed: float, dir: Vector3) -> bool:
+## `leaning`: it has pushed against it for a while - what is light or made of
+## wood (LEAN_SPEED) gives way without a run-up, and anything that can be
+## knocked over at all does under a heavy vehicle (LEAN_MASS tonnes).
+const LEAN_SPEED := 4.0
+const LEAN_MASS := 8.0
+func crush(body: Node, mass: float, speed: float, dir: Vector3, leaning := false) -> bool:
 	var kind := ""
 	if body.has_meta("prop_index"):
 		var d: Dictionary = destructibles[body.get_meta("prop_index")]
@@ -995,7 +1000,8 @@ func crush(body: Node, mass: float, speed: float, dir: Vector3) -> bool:
 	if not CRUSH.has(kind):
 		return false
 	var need: Array = CRUSH[kind]
-	if mass < need[0] or speed < need[1] * clamp(need[0] * 2.0 / mass, 0.4, 1.0):
+	var pushed: bool = leaning and (need[1] <= LEAN_SPEED or mass >= LEAN_MASS)
+	if mass < need[0] or (not pushed and speed < need[1] * clamp(need[0] * 2.0 / mass, 0.4, 1.0)):
 		return false
 	if body.has_meta("prop_index"):
 		_fall(body.get_meta("prop_index"), false)

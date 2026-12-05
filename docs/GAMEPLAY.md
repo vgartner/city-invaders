@@ -171,7 +171,11 @@ only attaches a player after the vehicle has actually accepted driver ownership.
 Street furniture goes over by weight and speed (`Props.CRUSH`): a motorbike
 knocks over bins and crates, a car benches, barrels and planters (and lamps
 and signals when fast), a truck, bus or the harvester almost anything,
-concrete barriers included. Vehicles are cover: a car between a robot and
+concrete barriers included. Standing against one with no room for a run-up,
+keep the throttle down: after half a second a bench, bin, barrel or planter
+gives way, and under a heavy vehicle anything that can be knocked over
+does. Off the street a vehicle climbs the lawn's dips and banks - only
+something steep stops it. Vehicles are cover: a car between a robot and
 you takes the shot.
 
 ## The armoured harvester

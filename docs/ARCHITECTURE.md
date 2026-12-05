@@ -217,6 +217,16 @@ lanes of `car.gd`, `LANE_*`) and oil patches before the junctions. Every
 station of a ribbon is laid on the street with a ray (the graph's heights
 are a few centimetres off the surface), 500 rays a frame.
 
+The driven vehicle (`car.gd` `_drive`) moves with `move_and_collide` and takes
+its height from the ground under its two ends. Its box rides above the
+ground (`set_driven`: 0.25 m, more for the big-wheeled ones) and a
+collision with the ground itself from below (normal mostly up, a map mesh)
+is no wall: the move goes on - a long box otherwise dug its ends into the
+ground of a dip and bounced for ever. Against a prop `Props.crush` decides
+by mass and speed; `_push_s` counts the time the throttle is held against
+one, and past `LEAN_S` the prop gives way without speed (`LEAN_SPEED`,
+`LEAN_MASS`).
+
 Street furniture (`props.gd`) makes no network calls of its own: a lamp
 shot out or a bin run over is the scene's call (`main.prop_down`, by the
 tile's id), so it reaches a peer whether or

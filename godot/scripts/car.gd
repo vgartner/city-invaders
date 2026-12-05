@@ -1361,7 +1361,8 @@ func set_driven(peer: int) -> void:
 	if _anim and kind == "horse" and peer != 0:
 		_anim.play()
 	if _cs and _box:
-		var lift := 0.25 if peer != 0 else 0.0
+		# (big wheels ride higher: a long vehicle's box dug its ends into the ground of a dip)
+		var lift: float = {"harvester": 0.7, "truck": 0.4, "lorry": 0.4, "bus": 0.35}.get(kind, 0.25) if peer != 0 else 0.0
 		_cs.position.y = _box_centre.y + lift / 2
 		_box.size.y = max(0.3, (_box.size.y + (_cs.get_meta("lift", 0.0) as float)) - lift)
 		_cs.set_meta("lift", lift)
@@ -1419,6 +1420,8 @@ func reel_bite(at: Vector3) -> void:
 		main.props._sparks(at)
 
 
+var _push_s := 0.0                      # seconds the driven vehicle has pushed against a prop
+const LEAN_S := 0.5
 func _drive(delta: float) -> void:
 	if kind == "harvester":
 		_reel_tick(delta)
@@ -1462,12 +1465,22 @@ func _drive(delta: float) -> void:
 		_speed *= -0.25                      # the map (the open world's loaded tiles) ends here
 		step = Vector3.ZERO
 	var col := move_and_collide(step)
+	if col and col.get_normal().y > 0.4 and col.get_collider() is Node and (col.get_collider() as Node).get_parent() is MeshInstance3D:
+		# the ground itself, rising under the box's end (a dip, the foot of a slope): no wall -
+		# the wheels climb it (the height comes from the ground below, further down)
+		global_position += col.get_remainder()
+		col = null
+	if col == null:
+		_push_s = 0.0
 	if col:
 		var other := col.get_collider()
 		var hit_v: float = absf(_speed)
 		var driver := main.players_root.get_node_or_null(str(driver_peer)) as Node3D
-		if other and (other.has_meta("prop_index") or other.has_meta("crush")) \
-				and PropsScript.of(other).crush(other, MASS.get(kind, 1.3), abs(_speed), fwd * signf(_speed)):
+		# leaning on it with the engine pulling does what speed does: standing against a bench
+		# there is no room to take a run at it
+		var prop: bool = other and (other.has_meta("prop_index") or other.has_meta("crush"))
+		_push_s = _push_s + delta if prop and absf(_input.x) > 0.1 else 0.0
+		if prop and PropsScript.of(other).crush(other, MASS.get(kind, 1.3), abs(_speed), fwd * signf(_speed), _push_s > LEAN_S):
 			# a bin, bench or lamp knocked over: it costs a little speed, we drive on
 			_speed *= clamp(1.0 - 0.15 / MASS.get(kind, 1.3), 0.6, 0.97)
 		elif other and other.has_method("apply_damage") and abs(_speed) > 2.5:
