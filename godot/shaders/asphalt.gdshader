@@ -76,11 +76,11 @@ void fragment() {
 	float puddle = city_wet * smoothstep(0.52, 0.68, wide * 0.5 + mid * 0.5 + (city_wet - 1.0) * 0.12);
 	a *= mix(1.0, 0.58, city_wet);
 	ALBEDO = a;
-	ROUGHNESS = mix(mix(rough, 0.42, city_wet), 0.04, puddle);
+	ROUGHNESS = mix(mix(rough, 0.42, city_wet), 0.07, puddle);
 	SPECULAR = mix(0.5, 0.75, puddle);
 	vec3 nm = mix(texture(normal_tex, UV).rgb, vec3(0.5, 0.5, 1.0), puddle);
 	if (city_rain > 0.0 && puddle > 0.0) {
-		nm.xy += (rings(p, 0.36, 0.0) + rings(p + 0.17, 0.23, 40.0)) * 0.3 * min(1.0, city_rain * 1.5) * puddle;
+		nm.xy += (rings(p, 0.36, 0.0) + rings(p + 0.17, 0.23, 40.0)) * 0.2 * min(1.0, city_rain * 1.5) * puddle;
 	}
 	NORMAL_MAP = nm;
 	NORMAL_MAP_DEPTH = mix(normal_scale, 1.0, puddle);

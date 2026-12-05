@@ -515,6 +515,7 @@ func _enter(id: String, t: Dictionary) -> void:
 	main._add_grass_detail(city)
 	main._kit_facades(city, true)
 	main._road_surface(city)
+	main._road_wear(city, id)
 	_photo_windows(city, id)
 	main.city_top = maxf(main.city_top, t.get("top", 0.0))    # ships cruise over the tallest roof loaded
 	_wake(t.get("asleep", []))

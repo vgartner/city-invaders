@@ -16,6 +16,7 @@ const CUES := {
 	"robot_step": ["impactPlate_heavy_000", "impactPlate_heavy_001", "impactPlate_heavy_002"],
 	"prop_break": ["impactMetal_heavy_000", "impactMetal_heavy_001", "impactMetal_heavy_002"],
 	"glass": ["impactGlass_medium_000", "impactGlass_medium_001"],
+	"crash": ["crash_000.wav", "crash_001.wav", "crash_002.wav"],      # tools/assets/gen_crash.py
 	"step": ["footstep_concrete_000", "footstep_concrete_001", "footstep_concrete_002",
 			"footstep_concrete_003", "footstep_concrete_004"],
 	"pickup": ["forceField_000"],

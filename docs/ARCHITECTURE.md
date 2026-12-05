@@ -134,7 +134,11 @@ A driven vehicle whose tyres slide - the server decides in `_drive`: the
 brake held on at speed, or too much sideways pull - gets the bit
 `TYRES_SLIDE` in the synced `lamps`, and every peer plays `tyre_skid.wav`
 on it. `_drive` also reads `main.wet`: less acceleration, braking and
-steering lock at speed.
+steering lock at speed. On a wet street each moving vehicle gets a small
+`GPUParticles3D` at its rear wheels (`_spray_tick`, made when first
+needed). A collision in `_drive` with a vehicle or anything solid calls
+`crashed.rpc(at, force)`: the `crash` cue of `sfx.gd`
+(`tools/assets/gen_crash.py`).
 Levels: `Tune.engine_*`, `Tune.tyre_*`.
 
 Clouds and weather: `main._setup_clouds` adds one quad pinned to the far
@@ -168,7 +172,18 @@ for tests. The asphalt shader draws the puddles and, from the global
 uniform `city_rain`, the rings of drops in them; the other ground
 (`main.WET_GROUND`: sidewalks, setts, kerbs, the quay) keeps its
 `StandardMaterial3D` and `set_wet` lowers its roughness and darkens it.
-Walls stay as they are.
+Walls stay as they are. A second particle box, `_rain_splash`, puts the
+landing drops on the ground under the camera (a ray down finds it). Under
+a closed sky the sun's `light_specular` goes to 0: it has nothing to glint
+in the puddles.
+
+Traffic wear: `_road_surface` also puts `shaders/road_paint.gdshader` on
+the `paint_*` meshes (flaked, uneven paint, alpha-scissored), and
+`main._road_wear(city, id)` builds one mesh, `RoadWear`, from the map's
+`<id>.roads.json`: ribbons for the two wheel paths of every lane (the
+lanes of `car.gd`, `LANE_*`) and oil patches before the junctions. Every
+station of a ribbon is laid on the street with a ray (the graph's heights
+are a few centimetres off the surface), 500 rays a frame.
 
 Street furniture (`props.gd`) makes no network calls of its own: a lamp
 shot out or a bin run over is the scene's call (`main.prop_down`, by the

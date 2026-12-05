@@ -73,7 +73,7 @@ light, no hard shadows) - `main.set_weather`.
 Now and then a shower passes: the clouds close in a minute, it rains for
 two and a half to four minutes, and the sky opens again. The rain falls
 round you (not under a roof), is heard, and wets the streets - the asphalt
-with puddles the drops ring in, sidewalks and kerbs darker with a sheen -
+with puddles the drops ring in and small splashes where they land, sidewalks and kerbs darker with a sheen -
 which take a few minutes to dry. About one ten-minute stretch in four has a
 shower; they follow the clock, so everyone in a round has the same rain.
 `main.set_rain(0..1)` holds an amount (0: a dry round), `main.set_rain(-1)`
@@ -83,7 +83,9 @@ gives the showers back; `Tune.showers = false` turns them off.
 
 The asphalt is not one even tar: stretches of it are older and paler,
 others darker, with stains and cracked places, besides the mended patches
-and trenches the map itself has. It can be wet (`main.set_wet`): darker,
+and trenches the map itself has. Each lane has the two darker paths the
+wheels run in and, before a junction, the oil of waiting engines; the
+paint of the lines and crossings is worn and flaked. It can be wet (`main.set_wet`): darker,
 shining, with puddles.
 
 ### Night
@@ -360,7 +362,9 @@ A repair shop builds a Porongo for a core and a circuit.
   tyres are heard on the asphalt, more the faster they go. The vehicle you
   drive screeches when you hold the brake (Space) at speed or take a bend
   too fast. On a wet street it pulls away slower, needs a longer way to
-  stop and turns less at speed.
+  stop and turns less at speed, and every vehicle throws up a mist of water
+  behind it. Running into a vehicle or a wall is heard as a crash, louder
+  the harder the hit.
 - Traffic lights work: a junction with a signal pole (OpenStreetMap's) has
   two phases, 16 s of green and 3 s of amber each; the cars stop 7.5 m
   before it on red - and on amber when they still can -, queue behind one

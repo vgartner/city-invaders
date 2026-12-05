@@ -105,6 +105,7 @@ static var _tyre_loop: AudioStreamWAV
 const TYRE_SKID := preload("res://assets/audio/tyre_skid.wav")
 static var _skid_loop: AudioStreamWAV
 var _skid: AudioStreamPlayer3D       # made the first time this vehicle slides
+var _spray: GPUParticles3D           # water thrown up behind it on a wet street; made when first needed
 var _slide := 0.0                    # 0..1: the tyres slide (full brake at speed, a bend taken too fast)
 const TYRES_SLIDE := 16              # a bit of `lamps`, so that it reaches every peer with them
 const LAMP_LEFT := 1
@@ -965,6 +966,7 @@ func _process(delta: float) -> void:
 		_engine.unit_size = 14.0 if mine else 6.0
 		if _wrecked and _engine.playing:
 			_engine.stop()
+		_spray_tick(v)
 		if _tyres:
 			# nothing at walking pace, then louder and higher with the speed; on a wet street the water hisses
 			var roll: float = 0.0 if _wrecked else pow(clamp((v - 1.0) / 15.0, 0.0, 1.4), 1.2)
@@ -1407,6 +1409,7 @@ func _drive(delta: float) -> void:
 	var col := move_and_collide(step)
 	if col:
 		var other := col.get_collider()
+		var hit_v: float = absf(_speed)
 		var driver := main.players_root.get_node_or_null(str(driver_peer)) as Node3D
 		if other and (other.has_meta("prop_index") or other.has_meta("crush")) \
 				and PropsScript.of(other).crush(other, MASS.get(kind, 1.3), abs(_speed), fwd * signf(_speed)):
@@ -1425,11 +1428,14 @@ func _drive(delta: float) -> void:
 				_speed *= 0.7
 			elif other.get("kind") != null and MASS.has(other.kind):
 				_ram(other, driver)
+				_crash_at(col.get_position(), hit_v)
 			else:
 				other.apply_damage(int(abs(_speed) * 3.0), driver)
 				_speed *= -0.25
+				_crash_at(col.get_position(), hit_v)
 		else:
 			_speed *= -0.25
+			_crash_at(col.get_position(), hit_v)       # a wall, a parked vehicle, a tree
 	var half: float = max(_length * 0.35, 0.5)
 	var yf := _ground_at(global_position + fwd * half, global_position.y)
 	var yr := _ground_at(global_position - fwd * half, global_position.y)
@@ -1478,6 +1484,21 @@ func _ram(other: Node, driver: Node3D) -> void:
 
 
 var _shove := Vector3.ZERO
+
+
+## Server: this vehicle ran into something solid at `v` m/s - heard by everyone.
+var _crash_ms := 0
+func _crash_at(at: Vector3, v: float) -> void:
+	var now := Time.get_ticks_msec()
+	if v < 2.5 or now - _crash_ms < 350:
+		return
+	_crash_ms = now
+	crashed.rpc(at, clampf((v - 2.5) / 14.0, 0.0, 1.0))
+
+
+@rpc("authority", "call_local", "unreliable")
+func crashed(at: Vector3, force: float) -> void:
+	Sfx.play_at("crash", at, lerpf(-10.0, 5.0, force) + Tune.crash_db, 130.0)
 
 
 ## Server: pushed by a heavier vehicle - slide (spinning a little) and stop.
@@ -1562,6 +1583,73 @@ func settle_parked() -> void:
 		_sleep(true)
 
 
+## The water the wheels throw up on a wet street: a low cloud of mist behind
+## the vehicle, more the faster it goes.
+static var _spray_mesh: QuadMesh
+func _spray_tick(v: float) -> void:
+	var street_wet: float = get_tree().current_scene.get("wet")
+	var on := street_wet > 0.3 and v > 5.0 and not _wrecked and kind in ["car", "bus", "truck", "lorry", "motoboy"]
+	if _spray == null:
+		if not on:
+			return
+		if _spray_mesh == null:
+			var puff := GradientTexture2D.new()
+			puff.fill = GradientTexture2D.FILL_RADIAL
+			puff.fill_from = Vector2(0.5, 0.5)
+			puff.fill_to = Vector2(0.5, 0.0)
+			puff.width = 64
+			puff.height = 64
+			var fade := Gradient.new()
+			fade.set_color(0, Color(1, 1, 1, 1))
+			fade.set_color(1, Color(1, 1, 1, 0))
+			puff.gradient = fade
+			var mat := StandardMaterial3D.new()
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.albedo_texture = puff
+			mat.albedo_color = Color(0.86, 0.88, 0.9, 0.3)
+			mat.vertex_color_use_as_albedo = true
+			mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			mat.billboard_keep_scale = true
+			_spray_mesh = QuadMesh.new()
+			_spray_mesh.size = Vector2(1.7, 1.7)
+			_spray_mesh.material = mat
+		var pm := ParticleProcessMaterial.new()
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		pm.emission_box_extents = Vector3(_box.size.x * 0.42, 0.05, 0.25)
+		pm.direction = Vector3(0, 1, 0.6)
+		pm.spread = 28.0
+		pm.initial_velocity_min = 0.8
+		pm.initial_velocity_max = 2.2
+		pm.gravity = Vector3(0, -1.2, 0)
+		pm.scale_min = 0.5
+		pm.scale_max = 1.1
+		var grow := Curve.new()
+		grow.add_point(Vector2(0, 0.35))
+		grow.add_point(Vector2(1, 1.6))
+		var grow_tex := CurveTexture.new()
+		grow_tex.curve = grow
+		pm.scale_curve = grow_tex
+		var thin := Gradient.new()
+		thin.set_color(0, Color(1, 1, 1, 1))
+		thin.set_color(1, Color(1, 1, 1, 0))
+		var thin_tex := GradientTexture1D.new()
+		thin_tex.gradient = thin
+		pm.color_ramp = thin_tex
+		_spray = GPUParticles3D.new()
+		_spray.amount = 70 if kind == "car" or kind == "motoboy" else 110
+		_spray.lifetime = 1.1
+		_spray.local_coords = false
+		_spray.process_material = pm
+		_spray.draw_pass_1 = _spray_mesh
+		_spray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_spray.position = Vector3(0, 0.2, _length * 0.42)       # at the rear wheels (the front is -Z)
+		add_child(_spray)
+	_spray.emitting = on
+	if on:
+		_spray.amount_ratio = clampf((v - 4.0) / 12.0, 0.15, 1.0) * street_wet
+
+
 func _skid_sound(delta: float, street_wet: float) -> void:
 	if _slide < 0.1 or _wrecked:
 		if _skid != null and _skid.playing:
@@ -1606,6 +1694,8 @@ func _sleep(on: bool) -> void:
 		_tyres.stop()
 	if _skid and on:
 		_skid.stop()
+	if _spray and on:
+		_spray.emitting = false
 
 
 func settle_now() -> void:

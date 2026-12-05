@@ -10,6 +10,7 @@
 | Ambience loops and dropship engine (`assets/audio/amb_*.wav`, `ship_engine.wav`) | Synthesised by `tools/gen_ambience.py` | — |
 | Gunshots and robot phaser (`assets/audio/gun_*.wav`, `robot_phaser_*.wav`) | Synthesised by `tools/gen_gunshots.py` | — |
 | Tyres rolling on asphalt and sliding (`assets/audio/tyre_roll.wav`, `tyre_skid.wav`) | Synthesised by `tools/assets/gen_tyres.py` | — |
+| Vehicle crashes (`assets/audio/crash_*.wav`) | Synthesised by `tools/assets/gen_crash.py` | — |
 | Rain (`assets/audio/amb_rain.wav`) | Synthesised by `tools/assets/gen_rain.py` | — |
 | Robot URB-07, URB-07 dropship, weapons, medkit, ammo crate, menu key art | Generated for this project | — |
 | URB-07 part-specific PBR finish (`common/enemies/robot/`), retained palette source and packed editable source | Original project robot; original procedural panel seams, fasteners, vents and wear built by `tools/assets/urb07_finish.py`. No third-party art incorporated | CC BY-SA 4.0 |

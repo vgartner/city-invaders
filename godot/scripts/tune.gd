@@ -13,6 +13,7 @@ var engine_rev_db := 6.0              # up to this much more at full speed
 var tyre_db := -4.0                   # tyres on the street at about 60 km/h (quieter below)
 var tyre_driving_db := 3.0            # on top of that for the vehicle you drive
 var skid_db := -3.0                   # tyres sliding, at their loudest
+var crash_db := 0.0                   # vehicle crashes, on top of what the speed of the hit gives
 var showers := true                   # rain showers by the clock (main.gd); false: only main.set_rain
 var pigeon_spook_m := 3.5             # walk this close and the flock flies off
 var police_range_m := 35.0            # officers engage robots this far away

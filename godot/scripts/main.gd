@@ -444,6 +444,8 @@ var _rain_held := -1.0
 var _weather_base := 0.42        # the round's own weather; a shower brings cloud over it
 var _rain_fx: GPUParticles3D
 var _rain_snd: AudioStreamPlayer
+var _rain_splash: GPUParticles3D     # the drops landing: small rings of spray on the ground round the player
+var _rain_floor := 0.0
 var _roof_cd := 0.0
 var _under_roof := false
 var _rain_sent := 0.0
@@ -498,10 +500,17 @@ func _weather_tick(delta: float) -> void:
 		var from := cam.global_position
 		_under_roof = not get_world_3d().direct_space_state.intersect_ray(
 				PhysicsRayQueryParameters3D.create(from, from + Vector3(0, 30, 0), 1 | 64)).is_empty()
+		var below := get_world_3d().direct_space_state.intersect_ray(
+				PhysicsRayQueryParameters3D.create(from, from - Vector3(0, 12, 0), 1))
+		_rain_floor = below["position"].y if not below.is_empty() else -1000.0
 	var ahead := -cam.global_transform.basis.z
 	_rain_fx.global_position = cam.global_position + Vector3(ahead.x, 0, ahead.z) * 6.0 + Vector3(0, 9, 0)
 	_rain_fx.amount_ratio = 0.0 if _under_roof else rain
 	_rain_fx.emitting = rain > 0.01 and not _under_roof
+	# (the ground under the camera stands for the ground round it: streets are near level)
+	_rain_splash.global_position = Vector3(cam.global_position.x + ahead.x * 5.0, _rain_floor + 0.04, cam.global_position.z + ahead.z * 5.0)
+	_rain_splash.amount_ratio = rain
+	_rain_splash.emitting = _rain_fx.emitting and _rain_floor > -999.0
 	if rain > 0.01:
 		if not _rain_snd.playing:
 			_rain_snd.play()
@@ -539,6 +548,54 @@ func _setup_rain() -> void:
 	_rain_fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_rain_fx.emitting = false
 	add_child(_rain_fx)
+	var land := ParticleProcessMaterial.new()
+	land.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	land.emission_box_extents = Vector3(11, 0.0, 11)
+	land.direction = Vector3(0, 1, 0)
+	land.spread = 35.0
+	land.initial_velocity_min = 0.4
+	land.initial_velocity_max = 0.9
+	land.gravity = Vector3(0, -6, 0)
+	var burst := Curve.new()
+	burst.add_point(Vector2(0, 0.3))
+	burst.add_point(Vector2(1, 1.0))
+	var burst_tex := CurveTexture.new()
+	burst_tex.curve = burst
+	land.scale_curve = burst_tex
+	var gone := Gradient.new()
+	gone.set_color(0, Color(1, 1, 1, 1))
+	gone.set_color(1, Color(1, 1, 1, 0))
+	var gone_tex := GradientTexture1D.new()
+	gone_tex.gradient = gone
+	land.color_ramp = gone_tex
+	var dot := GradientTexture2D.new()
+	dot.fill = GradientTexture2D.FILL_RADIAL
+	dot.fill_from = Vector2(0.5, 0.5)
+	dot.fill_to = Vector2(0.5, 0.0)
+	dot.width = 32
+	dot.height = 32
+	dot.gradient = gone
+	var splash_mat := StandardMaterial3D.new()
+	splash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	splash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	splash_mat.albedo_texture = dot
+	splash_mat.albedo_color = Color(0.85, 0.88, 0.93, 0.4)
+	splash_mat.vertex_color_use_as_albedo = true
+	splash_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	splash_mat.billboard_keep_scale = true
+	var splash := QuadMesh.new()
+	splash.size = Vector2(0.09, 0.09)
+	splash.material = splash_mat
+	_rain_splash = GPUParticles3D.new()
+	_rain_splash.amount = 700
+	_rain_splash.lifetime = 0.22
+	_rain_splash.local_coords = false
+	_rain_splash.process_material = land
+	_rain_splash.draw_pass_1 = splash
+	_rain_splash.visibility_aabb = AABB(Vector3(-14, -1, -14), Vector3(28, 3, 28))
+	_rain_splash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_rain_splash.emitting = false
+	add_child(_rain_splash)
 	var loop: AudioStreamWAV = load("res://assets/audio/amb_rain.wav")
 	loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	loop.loop_end = loop.data.size() / 2
@@ -641,8 +698,11 @@ func set_night(on: bool, torches := true) -> void:
 		sun.light_color = Color(1.0, 0.97, 0.9)
 	# the clouds, and what a closed sky does to the light under it
 	var closed: float = smoothstep(0.55, 1.0, cloud_cover)
+	sun.light_specular = 1.0
 	if not on:
 		sun.light_energy = lerpf(1.4, 0.35, closed)
+		# no sun to glint in the puddles behind a closed sky (it showed as a white flare on the wet street)
+		sun.light_specular = lerpf(1.0, 0.0, smoothstep(0.3, 0.9, closed))
 		sun.light_color = Color(1.0, 0.97, 0.9).lerp(Color(0.86, 0.9, 0.96), closed)
 		_sky_mat.sky_top_color = Color(0.22, 0.45, 0.85).lerp(Color(0.47, 0.52, 0.58), closed)
 		_sky_mat.sky_horizon_color = Color(0.66, 0.78, 0.92).lerp(Color(0.62, 0.66, 0.7), closed)
@@ -5215,6 +5275,146 @@ func open_world(ids: String) -> Dictionary:
 	return {"added": added}
 
 
+## What the traffic leaves on a street, laid over the asphalt of map `id` as
+## one mesh of thin ribbons from the map's road graph (`<id>.roads.json`):
+## the two wheel paths of every lane, darker and smoother where the tyres
+## run (the lanes are the ones the traffic drives in: car.gd, LANE_*), and
+## the oil that drips from waiting engines in the last metres before a
+## junction. The ribbons lie 1.5 cm over the street, fading out at their
+## edges; they stop short of the junctions, where the paths cross.
+const WEAR_UP := 0.015
+const WHEEL_TRACK := 0.72            # half the distance between a vehicle's wheels
+var _wear_mat: StandardMaterial3D
+func _road_wear(city: Node, id: String) -> void:
+	var path := "res://city/%s.roads.json" % id
+	if not FileAccess.file_exists(path):
+		return
+	var graph = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not (graph is Dictionary) or not graph.has("edges"):
+		return
+	if _wear_mat == null:
+		# across a ribbon: nothing, dark, nothing; along it the vertex alpha says how much
+		var across := Gradient.new()
+		across.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+		across.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+		var tex := GradientTexture1D.new()
+		tex.gradient = across
+		tex.width = 64
+		_wear_mat = StandardMaterial3D.new()
+		_wear_mat.albedo_color = Color(0.012, 0.012, 0.014, 1.0)
+		_wear_mat.albedo_texture = tex
+		_wear_mat.vertex_color_use_as_albedo = true
+		_wear_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_wear_mat.roughness = 0.38
+		_wear_mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+		_wear_mat.render_priority = -1
+		_wear_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var ribbons: Array = []          # each: its stations along the street, [centre, right, half width, alpha]
+	var rng := RandomNumberGenerator.new()
+	var index := 0
+	for edge: Dictionary in graph["edges"]:
+		index += 1
+		rng.seed = hash(id) + index * 7919
+		var line := PackedVector3Array()
+		for q: Array in edge["pts"]:
+			line.append(Vector3(q[0], q[2], q[1]))           # the graph's points are [x, z, y]
+		var lanes: Array = [1.7, -1.7]
+		if edge.get("oneway", false):
+			lanes = [0.9]
+		for lane: float in lanes:
+			var way := line.duplicate()
+			if lane < 0.0:
+				way.reverse()                                 # the lane of the other direction: driven b to a
+			var off := absf(lane)
+			for side: float in [-WHEEL_TRACK, WHEEL_TRACK]:
+				_wear_ribbon(ribbons, way, off + side, 0.55, 7.0, 7.0, 0.55 + 0.25 * rng.randf(), rng)
+			if rng.randf() < 0.7:                             # oil, in the last metres before the junction ahead
+				_wear_ribbon(ribbons, way, off, 0.55 + 0.5 * rng.randf(), -1.0, 5.5 + 2.0 * rng.randf(), 0.95, rng,
+						2.5 + 5.0 * rng.randf())
+	# laid on the street itself: the graph's heights are the centre line's, a few centimetres off
+	# the surface in places - a ray down at every station, some a frame so that nothing stalls
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rays := 0
+	for ribbon: Array in ribbons:
+		var last: Array = []
+		for station: Array in ribbon:
+			rays += 1
+			if rays % 500 == 0:
+				await get_tree().process_frame
+			if not is_instance_valid(city) or not city.is_inside_tree():
+				return
+			var c: Vector3 = (city as Node3D).to_global(station[0])
+			var hit := get_world_3d().direct_space_state.intersect_ray(
+					PhysicsRayQueryParameters3D.create(c + Vector3(0, 1.5, 0), c - Vector3(0, 1.5, 0), 1))
+			var y: float = (station[0] as Vector3).y + 0.05
+			if not hit.is_empty():
+				y = (city as Node3D).to_local(hit["position"]).y
+			var centre := Vector3(station[0].x, y + WEAR_UP, station[0].z)
+			var l: Vector3 = centre - (station[1] as Vector3) * float(station[2])
+			var r: Vector3 = centre + (station[1] as Vector3) * float(station[2])
+			var a: float = station[3]
+			if not last.is_empty():
+				st.set_normal(Vector3.UP)
+				for v: Array in [[last[0], 0.0, last[2]], [last[1], 1.0, last[2]], [r, 1.0, a], [last[0], 0.0, last[2]], [r, 1.0, a], [l, 0.0, a]]:
+					st.set_color(Color(1, 1, 1, v[2]))
+					st.set_uv(Vector2(v[1], 0.5))
+					st.add_vertex(v[0])
+			last = [l, r, a]
+	var mesh := st.commit()
+	if mesh == null or mesh.get_surface_count() == 0:
+		return
+	mesh.surface_set_material(0, _wear_mat)
+	var mi := MeshInstance3D.new()
+	mi.name = "RoadWear"
+	mi.mesh = mesh
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	city.add_child(mi)
+
+
+## One ribbon along `way`, `off` metres to the right of it and `half` metres to
+## each side: from `from_m` after its start (-1: only the last `length` metres
+## before `end_m`) to `end_m` before its end, `alpha` strong, uneven along.
+func _wear_ribbon(ribbons: Array, way: PackedVector3Array, off: float, half: float, from_m: float, end_m: float,
+		alpha: float, rng: RandomNumberGenerator, length := 0.0) -> void:
+	var total := 0.0
+	for i in range(1, way.size()):
+		total += way[i].distance_to(way[i - 1])
+	var d0 := from_m if from_m >= 0.0 else total - end_m - length
+	var d1 := total - end_m
+	if d0 < 0.0 or d1 - d0 < 1.5:
+		return
+	var step := 2.5 if length <= 0.0 else maxf(0.8, length / 4.0)
+	var phase := rng.randf() * 20.0
+	var ribbon: Array = []
+	var d := d0
+	while true:
+		var at := minf(d, d1)
+		# the point `at` metres along the way, and the way's direction there
+		var walked := 0.0
+		var p := way[0]
+		var dir := Vector3.FORWARD
+		for i in range(1, way.size()):
+			var seg := way[i].distance_to(way[i - 1])
+			if walked + seg >= at or i == way.size() - 1:
+				p = way[i - 1].lerp(way[i], clampf((at - walked) / maxf(seg, 0.01), 0.0, 1.0))
+				dir = (way[i] - way[i - 1]).normalized()
+				break
+			walked += seg
+		var right := Vector3(-dir.z, 0, dir.x).normalized()
+		var centre := p + right * off
+		# fading in and out at its ends, and patchy along (an oil patch: one swell)
+		var ends := clampf(minf(at - d0, d1 - at) / (4.0 if length <= 0.0 else length * 0.4), 0.0, 1.0)
+		var a := alpha * ends * (0.55 + 0.45 * sin(at * 0.11 + phase) * sin(at * 0.047 + phase * 0.6) if length <= 0.0 else 1.0)
+		ribbon.append([centre, right, half, a])
+		if d >= d1:
+			break
+		d += step
+	ribbons.append(ribbon)
+
+
 ## How wet the streets are, 0 dry .. 1 after rain: every road shader reads it.
 var wet := 0.0
 func set_wet(amount: float) -> void:
@@ -5236,6 +5436,7 @@ const WET_GROUND := ["sidewalk*", "paving*", "curb*", "quay*"]
 ## asphalt material (its textures stay): wear, stains and cracks placed in
 ## world coordinates, and the wet street of a rainy day.
 const ROAD_SHADER := preload("res://shaders/asphalt.gdshader")
+const PAINT_SHADER := preload("res://shaders/road_paint.gdshader")
 var _road_mats := {}             # the map's material -> the shader material
 var _road_noise: NoiseTexture2D
 func _road_surface(city: Node) -> void:
@@ -5266,6 +5467,21 @@ func _road_surface(city: Node) -> void:
 				sm.set_shader_parameter("noise_tex", _road_noise)
 				sm.set_shader_parameter("roughness", mat.roughness)
 				sm.set_shader_parameter("normal_scale", mat.normal_scale)
+				_road_mats[mat] = sm
+			mesh.surface_set_material(i, _road_mats[mat])
+	# the paint on it: worn (shaders/road_paint.gdshader)
+	for mi in city.find_children("paint_*", "MeshInstance3D", true, false):
+		var mesh: Mesh = (mi as MeshInstance3D).mesh
+		for i in (mesh.get_surface_count() if mesh != null else 0):
+			var mat := mesh.surface_get_material(i) as StandardMaterial3D
+			if mat == null:
+				continue
+			if not _road_mats.has(mat):
+				var sm := ShaderMaterial.new()
+				sm.shader = PAINT_SHADER
+				sm.set_shader_parameter("albedo_tex", mat.albedo_texture)
+				sm.set_shader_parameter("albedo_color", mat.albedo_color)
+				sm.set_shader_parameter("noise_tex", _road_noise)
 				_road_mats[mat] = sm
 			mesh.surface_set_material(i, _road_mats[mat])
 	for pattern: String in WET_GROUND:
