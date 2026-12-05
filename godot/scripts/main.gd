@@ -39,6 +39,7 @@ var _clock_base := 13.0              # the hour at _clock_epoch (unix seconds)
 var _clock_epoch := 0.0
 var _clock_held := -1.0              # set_hour: the hour held (-1: the clock runs, or time_mode holds)
 var _join_hour := -1.0               # a joining peer: the host's hour now (host_map)
+var _join_at := 0.0                  # ... and when it came (unix seconds)
 var _light_cd := 0.0
 ## The light by the sun's height over the horizon (degrees): night, twilight,
 ## the sun on the horizon, the late afternoon (and early morning), the day.
@@ -1376,9 +1377,13 @@ func enter_map(id: String) -> void:
 		return
 	map_id = id
 	# the phase's clock starts (a peer that joins later takes the host's hour)
-	_clock_base = _join_hour if _join_hour >= 0.0 else float(START_HOUR.get(id, 13.0))
-	_join_hour = -1.0
 	_clock_epoch = Time.get_unix_time_from_system()
+	_clock_base = float(START_HOUR.get(id, 13.0))
+	if _join_hour >= 0.0:
+		# the host's hour, as of when it came - not of now, the map loaded in between
+		_clock_base = _join_hour
+		_clock_epoch = _join_at
+	_join_hour = -1.0
 	_clock_tick(0.0, true)
 	models_warm = false
 	var label := id
@@ -1568,6 +1573,7 @@ func _prewarm_container(cam: Camera3D) -> void:
 func host_map(id: String, mode := "", hour := -1.0) -> void:
 	time_mode = mode
 	_join_hour = hour
+	_join_at = Time.get_unix_time_from_system()
 	await enter_map(id)
 	await _finish_loading()
 
@@ -1876,6 +1882,7 @@ func _start_game() -> void:
 func _on_peer_connected(id: int) -> void:
 	if multiplayer.is_server():
 		set_difficulty.rpc_id(id, Difficulty.level)
+		_clock_tick(0.0)          # the hour of this instant, not of the last frame drawn (a covered window draws few)
 		host_map.rpc_id(id, map_id, time_mode, day_hour)
 		spawner.spawn({"id": id, "name": "Player %d" % id, "at": _v3(spawn_point)})
 

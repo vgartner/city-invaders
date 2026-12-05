@@ -1001,7 +1001,9 @@ func _process(delta: float) -> void:
 	if _engine:
 		var v: float = moved.length() / max(delta, 1e-4)
 		# gears: the note climbs with the speed inside a gear and falls back at the change up
-		if v > _gear_top[_gear]:
+		# (never past the top gear: on a joined game a vehicle's position can jump
+		# in one frame, which reads as any speed)
+		if v > _gear_top[_gear] and _gear < _gear_top.size() - 1:
 			_gear += 1
 		elif _gear > 0 and v < _gear_top[_gear - 1] - 1.5:
 			_gear -= 1
