@@ -418,7 +418,46 @@ func _lamp(pos: Vector3) -> void:
 		var lamp_mat := _mat(Color(1.0, 0.95, 0.8), true).duplicate()
 		_part(Vector3(0, 6.0, 0), head, lamp_mat, r)
 		d["lights"].append(lamp_mat)
+	if get_tree().current_scene.get("night"):
+		_lamp_light(d, r)
 	_register_body(d, _pole_collider(Vector3.ZERO, 0.12, 6.0, r))
+
+
+## After dark a lamp is lit: a bulb seen from far off and a pool of sodium
+## light on the street. A map has hundreds of lamps: the light casts no
+## shadow and fades out by LAMP_LIGHT_M.
+const LAMP_LIGHT_M := 55.0
+var _bulb_mesh: SphereMesh
+var _bulb_mat: StandardMaterial3D
+func _lamp_light(d: Dictionary, r: Node3D) -> void:
+	if _bulb_mesh == null:
+		_bulb_mesh = SphereMesh.new()
+		_bulb_mesh.radius = 0.22
+		_bulb_mesh.height = 0.3
+		_bulb_mesh.radial_segments = 8
+		_bulb_mesh.rings = 4
+		_bulb_mat = StandardMaterial3D.new()
+		_bulb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_bulb_mat.albedo_color = Color(1.0, 0.82, 0.55)
+		_bulb_mat.emission_enabled = true
+		_bulb_mat.emission = Color(1.0, 0.74, 0.42)
+		_bulb_mat.emission_energy_multiplier = 5.0
+	var bulb := _part(Vector3(0, 5.8, 0), _bulb_mesh, _bulb_mat, r)
+	bulb.visibility_range_end = 400.0          # the dots of light down a street
+	bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var light := OmniLight3D.new()
+	light.position = Vector3(0, 5.4, 0)
+	light.light_color = Color(1.0, 0.76, 0.48)
+	light.light_energy = 3.2
+	light.omni_range = 17.0
+	light.omni_attenuation = 1.1
+	light.light_specular = 0.2
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = LAMP_LIGHT_M
+	light.distance_fade_length = 20.0
+	light.add_to_group("night_lights")
+	r.add_child(light)
+	d["night"] = [bulb, light]
 
 
 ## Electronics repair shop (assistência técnica): a counter under a sign;
@@ -795,6 +834,8 @@ func break_prop(index: int, quiet := false) -> void:
 	for m in d["lights"]:
 		(m as StandardMaterial3D).emission_enabled = false
 		(m as StandardMaterial3D).albedo_color = Color(0.15, 0.15, 0.15)
+	for n in d.get("night", []):           # a lamp shot out goes dark
+		(n as Node3D).visible = false
 	if quiet:
 		root.rotation.x = deg_to_rad(84 if d["kind"] != "waste_basket" else 90)
 		if d["kind"] == "waste_basket":
@@ -828,6 +869,8 @@ func restore_all() -> void:
 		(d["body"] as StaticBody3D).collision_layer = 1
 		for m in d["lights"]:
 			(m as StandardMaterial3D).emission_enabled = true
+		for n in d.get("night", []):
+			(n as Node3D).visible = true
 
 
 ## Lamps and bins standing on a landmark's forecourt or shop floor (its

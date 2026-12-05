@@ -88,6 +88,51 @@ func _ready() -> void:
 	set_physics_process(multiplayer.is_server())
 
 
+## After dark: one beam ahead of the vehicle (no shadow, fading out with
+## distance) and the two lamps it comes from - a motorbike has one.
+static var _beam_mesh: SphereMesh
+static var _beam_mat: StandardMaterial3D
+func _headlights(box: AABB) -> void:
+	if _beam_mesh == null:
+		_beam_mesh = SphereMesh.new()
+		_beam_mesh.radius = 0.09
+		_beam_mesh.height = 0.18
+		_beam_mesh.radial_segments = 8
+		_beam_mesh.rings = 4
+		_beam_mat = StandardMaterial3D.new()
+		_beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_beam_mat.albedo_color = Color(1.0, 0.97, 0.88)
+		_beam_mat.emission_enabled = true
+		_beam_mat.emission = Color(1.0, 0.95, 0.82)
+		_beam_mat.emission_energy_multiplier = 6.0
+	var c := box.get_center()
+	var front := c.z - box.size.z / 2.0
+	var y: float = box.position.y + minf(box.size.y * 0.42, 0.95)
+	var side: float = 0.0 if kind == "motoboy" else box.size.x * 0.36
+	for sx in ([0.0] if kind == "motoboy" else [-1.0, 1.0]):
+		var lamp := MeshInstance3D.new()
+		lamp.mesh = _beam_mesh
+		lamp.material_override = _beam_mat
+		lamp.position = Vector3(c.x + sx * side, y, front - 0.02)
+		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		lamp.visibility_range_end = 250.0
+		add_child(lamp)
+	var beam := SpotLight3D.new()
+	beam.position = Vector3(c.x, y, front - 0.1)
+	beam.rotation_degrees.x = -6.0
+	beam.light_color = Color(1.0, 0.95, 0.84)
+	beam.light_energy = 5.0
+	beam.spot_range = 26.0
+	beam.spot_angle = 34.0
+	beam.spot_attenuation = 0.8
+	beam.light_specular = 0.2
+	beam.distance_fade_enabled = true
+	beam.distance_fade_begin = 55.0
+	beam.distance_fade_length = 15.0
+	beam.add_to_group("night_lights")
+	add_child(beam)
+
+
 ## A kind's folders: its main one plus the collections' ("dirs").
 static func _dirs(k: String) -> Array:
 	return [KINDS[k]["dir"]] + KINDS[k].get("dirs", [])
@@ -155,6 +200,8 @@ func _build_visual() -> void:
 	add_child(cs)
 	_length = _box.size.z
 	_box_centre = box.get_center()
+	if kind in ["car", "bus", "truck", "motoboy", "lorry"] and get_tree().current_scene.get("night"):
+		_headlights(box)
 	if kind in ["car", "bus", "truck", "motoboy", "harvester", "lorry"]:
 		# engine note: low idle, rising with speed; only heard close by
 		_engine = AudioStreamPlayer3D.new()

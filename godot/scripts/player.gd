@@ -112,6 +112,14 @@ var _vm_anims := {}     # weapon -> AnimationPlayer of its view model
 var _fire_cd := 0.0
 var _reload_left := 0.0
 var _muzzle: OmniLight3D
+var _torch: SpotLight3D
+
+
+## Night phases: the torch comes on with the dark (main.set_night); the
+## "torch" key turns the player's own off and on.
+func set_torch(on: bool) -> void:
+	if _torch:
+		_torch.visible = on
 const Hud := preload("res://scripts/hud.gd")
 var _hud: Control
 var _damage_flash: ColorRect
@@ -217,6 +225,19 @@ func _ready() -> void:
 	_muzzle.omni_range = 6.0
 	_muzzle.position = Vector3(0.25, -0.2, -0.6)
 	camera.add_child(_muzzle)
+	# the torch of the night phases: on every peer, so the others see its beam;
+	# only the player's own casts shadows
+	_torch = SpotLight3D.new()
+	_torch.position = Vector3(0.0, -0.05, -0.95)      # ahead of the hands: it would burn them white
+	_torch.light_color = Color(1.0, 0.96, 0.88)
+	_torch.light_energy = 14.0
+	_torch.spot_range = 42.0
+	_torch.spot_angle = 30.0
+	_torch.spot_attenuation = 0.45
+	_torch.spot_angle_attenuation = 0.6
+	_torch.light_specular = 0.3
+	_torch.visible = bool(get_tree().current_scene.get("night"))
+	camera.add_child(_torch)
 	_view_model = Node3D.new()
 	_view_model.position = Vector3(0.2, -0.15, -0.43)     # above the HUD status bar
 	camera.add_child(_view_model)
@@ -239,6 +260,7 @@ func _ready() -> void:
 	tag.visible = not mine
 	set_physics_process(mine)
 	set_process_unhandled_input(mine)
+	_torch.shadow_enabled = mine
 	if mine:
 		_build_hud()
 		_show_weapon()
@@ -590,6 +612,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and Settings.is_event(event, "glasses") \
 			and has_glasses and glasses and not design:
 		glasses.toggle()
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and Settings.is_event(event, "torch") \
+			and get_tree().current_scene.get("night") and not design:
+		_torch.visible = not _torch.visible
 		get_viewport().set_input_as_handled()
 		return
 	if design and _design_mouse(event):

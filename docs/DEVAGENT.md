@@ -15,7 +15,7 @@ Clients:
 
 | Method | Use |
 |---|---|
-| `start_solo map=<id>` | start a solo round |
+| `start_solo map=<id> time=day\|night` | start a solo round; `time` overrides the phase's own time of day (`get_state` says `night`) |
 | `perf` | frame cost: FPS, ms per frame (process, physics, navigation), draw calls, agents |
 | `get_state` | players, robots, director, fps, design mode |
 | `teleport x y z yaw`, `look_at x y z` | move / aim the player camera |

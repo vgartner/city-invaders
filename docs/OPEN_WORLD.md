@@ -249,8 +249,8 @@ long side of its outline's smallest rectangle, the gable ends closed with
 wall. The window texture is a block of 8 x 8 bays, and with the sun under
 the horizon three windows in ten are lit (a second texture as emission:
 lamp yellow, kitchen white, television blue; `_far_lights`, fading in from
-6 degrees over the horizon to 6 under). The game has no night yet - seen
-with the DevAgent's `set_sun elevation=-10`. From the world's edge the ring reads as
+6 degrees over the horizon to 6 under). In a night phase (`main.night`) they are
+lit from the start. From the world's edge the ring reads as
 streets of tiled houses and towers with rows of windows, not boxes.
 A ring of two tiles round the world goes into `<world>_far_ring.glb`
 (763 buildings, 1.0 MB) with bare ground beyond it, 3 km out to the

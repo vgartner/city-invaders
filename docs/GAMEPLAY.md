@@ -47,7 +47,7 @@ phase. Imported cities appear there automatically (`godot/city/maps.json`).
 | Map | Area | Phase |
 |---|---|---|
 | `gasometro` | Usina do Gasômetro and the Guaíba shore, Porto Alegre (400 x 400 m) | Phase 1, goal 25 robots and 3 mechs |
-| `centro` | Centro Histórico: Praça da Alfândega, Sulacap, Farmácias São João, Cine Imperial (400 x 375 m) | Phase 2, goal 30 robots and 4 mechs, exit to the north |
+| `centro` | Centro Histórico: Praça da Alfândega, Sulacap, Farmácias São João, Cine Imperial (400 x 375 m) | Phase 2, **at night**, goal 30 robots and 4 mechs, exit to the north |
 | `mercado` | Mercado Público and Paço Municipal (460 x 225 m) | Phase 3, goal 30 robots and 5 mechs |
 | `poa` | the whole Centro in one map (500 x 590 m, heavy) | free play |
 
@@ -64,6 +64,28 @@ robot count. Neighbouring phase maps
 overlap at their border: leaving through the exit you arrive at the same
 street corner of the next map.
 
+### Night
+
+Some phases are played after dark (`NIGHT_MAPS` in main.gd; the Centro
+Histórico for now). The menu's *Time* choice overrides it for the whole game
+- *as each phase has it*, *always day*, *always night* - and in a network
+game the host's choice applies. A night phase has a starry sky and a little
+moonlight - the streets are dark between the lamps - and what lights the
+city is:
+
+- the **street lamps**: a sodium pool of light under each one (the light
+  fades out 55-75 m from the camera, the bulb is seen from far off). A lamp
+  that is shot out or run over goes dark - the robots' vandalism darkens
+  a street;
+- the **windows**: rooms behind the windows of the generated facades and
+  three in ten of the far city's windows (photographed facades stay dark);
+- **headlights** on cars, buses, lorries and motorbikes;
+- your **torch** (L turns it off and on): a beam where you look, which the
+  other players see too.
+
+Robots' eyes and the antenna's warning lamp glow as they do by day. The
+robots see as well at night as by day.
+
 Vehicles: the heavier one wins a crash - a bus shoves a car aside and runs
 over bicycles, motorbikes and horses (their riders are thrown off).
 
@@ -78,6 +100,7 @@ over bicycles, motorbikes and horses (their riders are thrown off).
 | Q / Z | throw a grenade / switch between Bergamota and Porongo |
 | T | the tablet (GPS, radio, Bah, TchêTube, parts) |
 | O | information glasses on / off (once you have them) |
+| L | torch off / on (night phases) |
 | R | reload |
 | B | horn while driving (people ahead step aside) |
 | N | car radio (driving a car, bus, lorry or the harvester): on, next station, off. Each station is a music folder; the harvester starts on its own song |

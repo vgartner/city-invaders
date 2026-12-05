@@ -175,14 +175,14 @@ func _far_windows(mi: MeshInstance3D) -> void:
 		mi.set_surface_override_material(i, _far_mats[src.resource_name])
 
 
-## The far windows light up as the sun goes down: from 6 degrees over the
-## horizon to 6 under it.
+## The far windows light up in a night phase (main.night), and as the sun
+## goes down: from 6 degrees over the horizon to 6 under it.
 func _far_lights() -> void:
 	var sun := main.get_node_or_null("Sun") as DirectionalLight3D
 	if sun == null:
 		return
 	var up: float = sun.global_transform.basis.z.y          # the sine of the sun's height
-	var night := clampf(0.5 - up / 0.2, 0.0, 1.0)
+	var night: float = 1.0 if main.night else clampf(0.5 - up / 0.2, 0.0, 1.0)     # (the DevAgent's set_sun can lower the sun by day)
 	if is_equal_approx(night, _far_night):
 		return
 	_far_night = night

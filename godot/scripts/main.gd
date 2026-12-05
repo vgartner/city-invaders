@@ -18,6 +18,13 @@ const MAPS := [
 	["mercado", "Phase 3 · Mercado Público", "", 30],
 	["poa", "Centro (whole, free play)", "", 0],
 ]
+## Phases played after dark (docs/GAMEPLAY.md, "Night"): moonlight, lit
+## street lamps, windows and headlights, a torch for every player.
+## `time_mode` (the menu, the DevAgent; the host's applies) overrides it:
+## "" the phase's own time, "day" or "night".
+const NIGHT_MAPS := ["centro"]
+var time_mode := ""
+var night := false
 const VISUAL_ONLY := ["sidewalk", "curb"]   # their collision comes from <city>_collision.glb
 ## road paint sits 1.2 cm above the asphalt: as collision every stripe edge is
 ## a tiny step and the camera bobs across zebra crossings
@@ -334,32 +341,22 @@ func _maybe_screenshot() -> void:
 
 
 func _setup_environment() -> void:
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.22, 0.45, 0.85)
-	sky_mat.sky_horizon_color = Color(0.66, 0.78, 0.92)
-	# under the horizon the sky is the haze the far city fades into: a grey
-	# there stood as a flat wall behind the last buildings, seen from a roof
-	sky_mat.ground_bottom_color = Color(0.45, 0.5, 0.55)
-	sky_mat.ground_horizon_color = Color(0.8, 0.86, 0.94)
-	sky_mat.ground_curve = 0.08
-	sky_mat.sun_angle_max = 20.0
+	_sky_mat = ProceduralSkyMaterial.new()
+	_sky_mat.ground_curve = 0.08
+	_sky_mat.sun_angle_max = 20.0
 	var sky := Sky.new()
-	sky.sky_material = sky_mat
+	sky.sky_material = _sky_mat
 	var env := Environment.new()
+	_env = env
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.35
-	env.ambient_light_color = Color(0.62, 0.62, 0.64)
-	env.ambient_light_energy = 0.9
 	# AgX keeps bright facades and the sky from clipping to flat white
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.05
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.08
 	env.adjustment_saturation = 1.05
 	env.glow_enabled = true            # emissive eyes, rifles, lamps and tracers bloom a little
-	env.glow_intensity = 0.6
 	env.glow_bloom = 0.05
 	env.ssao_enabled = true
 	env.ssao_intensity = 1.6
@@ -368,7 +365,6 @@ func _setup_environment() -> void:
 	env.ssil_intensity = 0.9           # (graphics "high" only: see apply_graphics)
 	env.fog_enabled = true
 	env.fog_density = 0.0016          # distant towers fade into haze
-	env.fog_light_color = Color(0.78, 0.84, 0.92)
 	env.fog_sky_affect = 0.2
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
@@ -379,16 +375,83 @@ func _setup_environment() -> void:
 
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
-	# Porto Alegre, early afternoon: sun high in the north (southern hemisphere)
-	sun.rotation_degrees = Vector3(-58, 160, 0)
-	sun.light_energy = 1.4
-	sun.light_color = Color(1.0, 0.97, 0.9)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 250.0
 	sun.light_angular_distance = 0.6   # the sun's disc: shadows soften away from their caster
 	sun.shadow_blur = 1.5
 	add_child(sun)
+	set_night(false)
 	apply_graphics()
+
+
+var _env: Environment
+var _sky_mat: ProceduralSkyMaterial
+var _stars: ImageTexture
+
+
+func is_night(id: String) -> bool:
+	return time_mode == "night" or (time_mode == "" and id in NIGHT_MAPS)
+
+
+## The sky, the light and the haze of the day or of the night. What is lit
+## after dark reads `night` as it is built (street lamps in props.gd,
+## headlights in car.gd) or follows it (the windows: the `city_night` shader
+## global and open_world._far_lights; the players' torches).
+func set_night(on: bool) -> void:
+	night = on
+	var sun := get_node("Sun") as DirectionalLight3D
+	if on:
+		_sky_mat.sky_top_color = Color(0.012, 0.018, 0.045)
+		_sky_mat.sky_horizon_color = Color(0.10, 0.085, 0.085)       # the city's glow on the haze
+		_sky_mat.ground_bottom_color = Color(0.03, 0.03, 0.04)
+		_sky_mat.ground_horizon_color = Color(0.10, 0.085, 0.085)
+		if _stars == null:
+			# an equirectangular sky of stars, thinning out towards the hazy horizon
+			var img := Image.create(2048, 1024, false, Image.FORMAT_RGB8)
+			img.fill(Color.BLACK)
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 51
+			for k in 1800:
+				var y := int(pow(rng.randf(), 0.8) * 470.0)
+				var c: Color = [Color(1, 1, 1), Color(0.8, 0.88, 1.0), Color(1.0, 0.9, 0.75)][rng.randi() % 3] \
+						* pow(rng.randf(), 3.0) * (1.0 - y / 520.0)
+				img.set_pixel(rng.randi() % 2048, y, c)
+			_stars = ImageTexture.create_from_image(img)
+		_sky_mat.sky_cover = _stars
+		_sky_mat.sky_cover_modulate = Color(1.6, 1.6, 1.6)
+		_env.ambient_light_sky_contribution = 0.0
+		_env.ambient_light_color = Color(0.30, 0.36, 0.52)
+		_env.ambient_light_energy = 0.38
+		_env.tonemap_exposure = 1.15
+		_env.glow_intensity = 0.75
+		_env.fog_light_color = Color(0.07, 0.07, 0.09)
+		# the moon, high in the north-east
+		sun.rotation_degrees = Vector3(-48, 215, 0)
+		sun.light_energy = 0.16
+		sun.light_color = Color(0.62, 0.72, 1.0)
+	else:
+		_sky_mat.sky_top_color = Color(0.22, 0.45, 0.85)
+		_sky_mat.sky_horizon_color = Color(0.66, 0.78, 0.92)
+		# under the horizon the sky is the haze the far city fades into: a grey
+		# there stood as a flat wall behind the last buildings, seen from a roof
+		_sky_mat.ground_bottom_color = Color(0.45, 0.5, 0.55)
+		_sky_mat.ground_horizon_color = Color(0.8, 0.86, 0.94)
+		_sky_mat.sky_cover = null
+		_env.ambient_light_sky_contribution = 0.35
+		_env.ambient_light_color = Color(0.62, 0.62, 0.64)
+		_env.ambient_light_energy = 0.9
+		_env.tonemap_exposure = 1.05
+		_env.glow_intensity = 0.6
+		_env.fog_light_color = Color(0.78, 0.84, 0.92)
+		# Porto Alegre, early afternoon: sun high in the north (southern hemisphere)
+		sun.rotation_degrees = Vector3(-58, 160, 0)
+		sun.light_energy = 1.4
+		sun.light_color = Color(1.0, 0.97, 0.9)
+	RenderingServer.global_shader_parameter_set("city_night", 1.0 if on else 0.0)
+	if is_instance_valid(open_world_node):
+		open_world_node.set("_far_night", -1.0)
+	for p in get_tree().get_nodes_in_group("players"):
+		p.call("set_torch", on)
 
 
 ## The city (and its navmesh bake) only starts when a map is chosen, so
@@ -880,6 +943,7 @@ func enter_map(id: String) -> void:
 			await get_tree().process_frame
 		return
 	map_id = id
+	set_night(is_night(id))
 	models_warm = false
 	var label := id
 	for m in all_maps():
@@ -1065,7 +1129,8 @@ func _prewarm_container(cam: Camera3D) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func host_map(id: String) -> void:
+func host_map(id: String, mode := "") -> void:
+	time_mode = mode
 	await enter_map(id)
 	await _finish_loading()
 
@@ -1374,7 +1439,7 @@ func _start_game() -> void:
 func _on_peer_connected(id: int) -> void:
 	if multiplayer.is_server():
 		set_difficulty.rpc_id(id, Difficulty.level)
-		host_map.rpc_id(id, map_id)
+		host_map.rpc_id(id, map_id, time_mode)
 		spawner.spawn({"id": id, "name": "Player %d" % id, "at": _v3(spawn_point)})
 
 
@@ -2499,6 +2564,15 @@ func _build_menu() -> void:
 	box.add_child(phase_select)
 	map_select.item_selected.connect(func(_i): _fill_phases())
 	_fill_phases()
+	var time_select := OptionButton.new()
+	time_select.custom_minimum_size = Vector2(0, 48)
+	time_select.add_theme_font_size_override("font_size", 22)
+	for t in ["Time: as each phase has it", "Time: always day", "Time: always night"]:
+		time_select.add_item(t)
+	time_select.select(["", "day", "night"].find(time_mode))
+	time_select.tooltip_text = "Some phases are played after dark (when joining, the host's choice is used)"
+	time_select.item_selected.connect(func(i): time_mode = ["", "day", "night"][i])
+	box.add_child(time_select)
 	name_edit = _menu_edit("Your name", Settings.player_name)
 	box.add_child(name_edit)
 	var solo := Button.new()

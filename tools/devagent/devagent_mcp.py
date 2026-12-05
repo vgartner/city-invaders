@@ -47,9 +47,10 @@ def launch_game() -> str:
 
 
 @server.tool()
-def start_solo() -> str:
-    """Start a solo round if no player exists yet; returns the game state."""
-    return _fmt(_call("start_solo"))
+def start_solo(time: str = "") -> str:
+    """Start a solo round if no player exists yet; returns the game state.
+    time: "day" or "night" overrides the phase's own time of day."""
+    return _fmt(_call("start_solo", **({"time": time} if time else {})))
 
 
 @server.tool()

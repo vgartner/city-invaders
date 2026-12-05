@@ -487,8 +487,8 @@ The room has its own paint, a cupboard and a picture on the back wall,
 boards on the floor; a shop has shelves with goods and a tiled floor.
 Curtains hang from both sides, drawn as far as each room's number says;
 some are shut. By day the pane is dark glass with the room dim behind it.
-As the sun goes down (`city_night`, a global shader value open_world.gd
-sets together with the far windows) more than half of the rooms and the
+In a night phase, or as the sun goes down (`city_night`, a global shader
+value main.gd and open_world.gd set together with the far windows) more than half of the rooms and the
 shop windows have their lamp on: the room is lit from its ceiling lamp and
 a drawn curtain glows. Which rooms are lit differs from wall to wall (a
 number from the wall's plane) and is the same on every machine. Seen in

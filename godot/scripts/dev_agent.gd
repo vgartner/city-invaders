@@ -285,6 +285,8 @@ func _m_ping(_p: Dictionary):
 func _m_start_solo(_p: Dictionary):
 	if _player() == null:
 		_main().driven = true
+		if _p.has("time"):                 # "day" / "night"; without it the phase's own
+			_main().time_mode = str(_p["time"])
 		await _main()._solo(str(_p.get("map", "")))
 		await get_tree().process_frame
 	return _m_get_state({})
@@ -410,7 +412,7 @@ func _m_get_state(_p: Dictionary):
 	for e in m.enemies_root.get_children():
 		enemies.append({"id": e.name, "pos": _v(e.global_position), "health": e.health})
 	var d = m.director
-	return {"players": players, "enemies": enemies, "design": m.design,
+	return {"players": players, "enemies": enemies, "design": m.design, "night": m.night,
 			"director": {"phase": d.Phase.keys()[d.phase], "kills": d.kills,
 					"intensity": d.intensity, "enabled": d.is_processing()},
 			"fps": Engine.get_frames_per_second()}

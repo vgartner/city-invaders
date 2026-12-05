@@ -30,6 +30,7 @@ const ACTIONS := {
 	"radio": ["Car radio: on / next station / off", KEY_N],
 	"tablet": ["Tablet (GPS, radio, Bah)", KEY_T],
 	"glasses": ["Information glasses on / off", KEY_O],
+	"torch": ["Torch on / off (night phases)", KEY_L],
 }
 
 signal changed

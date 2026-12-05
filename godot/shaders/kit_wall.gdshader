@@ -130,6 +130,6 @@ void fragment() {
 		SPECULAR = mix(0.5, 0.7, glass);
 		// the lamp's light on what the eye sees in the room; a drawn curtain glows dimly with it
 		vec3 lamp_light = mix(inside * (1.5 + 7.0 * lamp), cloth * 0.42, curtain) * glow;
-		EMISSION = lamp_light * lit * glass;
+		EMISSION = lamp_light * lit * glass * 0.55;      // (a night phase exposes the picture more than the day)
 	}
 }
