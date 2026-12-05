@@ -103,6 +103,15 @@ reads `main.night` as it is built: the street lamps' lights (`props.gd`
 `_lamp_light`) and the headlights (`car.gd` `_headlights`), both in the
 group `night_lights`.
 
+Clouds and weather: `main._setup_clouds` adds one quad pinned to the far
+plane with `shaders/clouds.gdshader` - a drifting sheet of cloud read from a
+noise texture along the view's ray, drawn over the sky and behind the city
+(the sky itself stays a static `ProceduralSkyMaterial`, so its radiance map
+is not redone every frame). `main.set_weather("clear" | "fair" | "cloudy" |
+"overcast" or 0..1)` sets `cloud_cover`; from 0.55 up the sun weakens and
+the sky and haze go grey, at 1 the clouds are a closed deck. `set_night`
+works the colours out for both.
+
 Street furniture (`props.gd`) makes no network calls of its own: a lamp
 shot out or a bin run over is the scene's call (`main.prop_down`, by the
 tile's id), so it reaches a peer whether or

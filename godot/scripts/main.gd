@@ -380,8 +380,51 @@ func _setup_environment() -> void:
 	sun.light_angular_distance = 0.6   # the sun's disc: shadows soften away from their caster
 	sun.shadow_blur = 1.5
 	add_child(sun)
+	_setup_clouds()
 	set_night(false)
 	apply_graphics()
+
+
+## The clouds: a quad pinned to the far plane with shaders/clouds.gdshader on
+## it - a sheet of drifting cloud drawn over the sky and behind the city.
+## `cloud_cover` is how much of the sky it takes (set_weather).
+var _clouds: ShaderMaterial
+var cloud_cover := 0.42
+func _setup_clouds() -> void:
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.011
+	noise.fractal_octaves = 4
+	noise.seed = 7
+	var tex := NoiseTexture2D.new()
+	tex.width = 512
+	tex.height = 512
+	tex.seamless = true
+	tex.generate_mipmaps = true
+	tex.noise = noise
+	_clouds = ShaderMaterial.new()
+	_clouds.shader = preload("res://shaders/clouds.gdshader")
+	_clouds.set_shader_parameter("noise", tex)
+	_clouds.render_priority = -100             # before every other see-through thing
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2, 2)
+	var mi := MeshInstance3D.new()
+	mi.name = "Clouds"
+	mi.mesh = quad
+	mi.material_override = _clouds
+	mi.custom_aabb = AABB(Vector3.ONE * -1e6, Vector3.ONE * 2e6)    # never culled: it has no place
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+## The weather: how much cloud ("clear" 0.15, "fair" 0.42, "cloudy" 0.7,
+## "overcast" 1.0, or a number). Under a closed sky the sun is weak and the
+## light grey; set_night() works the colours out again.
+func set_weather(cover) -> void:
+	if cover is String:
+		cover = {"clear": 0.15, "fair": 0.42, "cloudy": 0.7, "overcast": 1.0}.get(cover, 0.42)
+	cloud_cover = clampf(float(cover), 0.0, 1.0)
+	set_night(night)
 
 
 ## Night: how far a robot or drone sees a player, as a share of its sight.
@@ -475,6 +518,26 @@ func set_night(on: bool) -> void:
 		sun.rotation_degrees = Vector3(-58, 160, 0)
 		sun.light_energy = 1.4
 		sun.light_color = Color(1.0, 0.97, 0.9)
+	# the clouds, and what a closed sky does to the light under it
+	var closed: float = smoothstep(0.55, 1.0, cloud_cover)
+	if not on:
+		sun.light_energy = lerpf(1.4, 0.35, closed)
+		sun.light_color = Color(1.0, 0.97, 0.9).lerp(Color(0.86, 0.9, 0.96), closed)
+		_sky_mat.sky_top_color = Color(0.22, 0.45, 0.85).lerp(Color(0.47, 0.52, 0.58), closed)
+		_sky_mat.sky_horizon_color = Color(0.66, 0.78, 0.92).lerp(Color(0.62, 0.66, 0.7), closed)
+		_env.ambient_light_energy = lerpf(0.9, 1.1, closed)
+		_env.fog_light_color = Color(0.78, 0.84, 0.92).lerp(Color(0.62, 0.66, 0.7), closed)
+	if _clouds != null:
+		_clouds.set_shader_parameter("cover", cloud_cover)
+		_clouds.set_shader_parameter("closed", smoothstep(0.8, 1.0, cloud_cover))
+		_clouds.set_shader_parameter("sun_dir", sun.global_transform.basis.z)
+		if on:
+			# lit by the moon and, underneath, by the city
+			_clouds.set_shader_parameter("lit", Color(0.11, 0.115, 0.15))
+			_clouds.set_shader_parameter("shade", Color(0.035, 0.035, 0.05))
+		else:
+			_clouds.set_shader_parameter("lit", Color(1.0, 1.0, 1.0).lerp(Color(0.7, 0.72, 0.75), closed))
+			_clouds.set_shader_parameter("shade", Color(0.62, 0.67, 0.76).lerp(Color(0.46, 0.48, 0.52), closed))
 	RenderingServer.global_shader_parameter_set("city_night", 1.0 if on else 0.0)
 	if is_instance_valid(open_world_node):
 		open_world_node.set("_far_night", -1.0)

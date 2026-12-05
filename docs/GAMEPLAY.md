@@ -64,6 +64,12 @@ robot count. Neighbouring phase maps
 overlap at their border: leaving through the exit you arrive at the same
 street corner of the next map.
 
+### Sky
+
+Clouds drift over the city, lit on the side of the sun. A round has fair
+weather for now; the game can also show a clear, a cloudy and an overcast
+sky (grey light, no hard shadows) - `main.set_weather`, the base for rain.
+
 ### Night
 
 Some phases are played after dark (`NIGHT_MAPS` in main.gd; the Centro
