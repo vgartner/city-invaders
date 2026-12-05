@@ -48,3 +48,7 @@ city_wet={
 "type": "float",
 "value": 0.0
 }
+city_rain={
+"type": "float",
+"value": 0.0
+}

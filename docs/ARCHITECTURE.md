@@ -130,6 +130,11 @@ recorded engine loop's pitch climbs through each gear (`GEAR_TOP`, shorter
 gears for heavy vehicles) and falls back at the change up; a second player,
 `_tyres`, loops the synthesised tyre noise (`tools/assets/gen_tyres.py`),
 silent at walking pace, louder and higher with speed and on a wet street.
+A driven vehicle whose tyres slide - the server decides in `_drive`: the
+brake held on at speed, or too much sideways pull - gets the bit
+`TYRES_SLIDE` in the synced `lamps`, and every peer plays `tyre_skid.wav`
+on it. `_drive` also reads `main.wet`: less acceleration, braking and
+steering lock at speed.
 Levels: `Tune.engine_*`, `Tune.tyre_*`.
 
 Clouds and weather: `main._setup_clouds` adds one quad pinned to the far
@@ -159,8 +164,11 @@ the traffic lights, nothing is sent over the network. The tick moves
 keeps one `GPUParticles3D` box of streaks above and ahead of the camera
 (off while a ray up from the camera hits a roof) and plays
 `amb_rain.wav` (`tools/assets/gen_rain.py`). `set_rain` holds an amount
-for tests. Only the asphalt shows the wet so far: sidewalks and walls
-stay as they are.
+for tests. The asphalt shader draws the puddles and, from the global
+uniform `city_rain`, the rings of drops in them; the other ground
+(`main.WET_GROUND`: sidewalks, setts, kerbs, the quay) keeps its
+`StandardMaterial3D` and `set_wet` lowers its roughness and darkens it.
+Walls stay as they are.
 
 Street furniture (`props.gd`) makes no network calls of its own: a lamp
 shot out or a bin run over is the scene's call (`main.prop_down`, by the

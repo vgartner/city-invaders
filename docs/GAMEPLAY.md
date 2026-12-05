@@ -72,7 +72,8 @@ light, no hard shadows) - `main.set_weather`.
 
 Now and then a shower passes: the clouds close in a minute, it rains for
 two and a half to four minutes, and the sky opens again. The rain falls
-round you (not under a roof), is heard, and wets the streets - see below -
+round you (not under a roof), is heard, and wets the streets - the asphalt
+with puddles the drops ring in, sidewalks and kerbs darker with a sheen -
 which take a few minutes to dry. About one ten-minute stretch in four has a
 shower; they follow the clock, so everyone in a round has the same rain.
 `main.set_rain(0..1)` holds an amount (0: a dry round), `main.set_rain(-1)`
@@ -356,7 +357,10 @@ A repair shop builds a Porongo for a core and a circuit.
   shadow under them, front wheels that turn into the bend (the fleet's
   cars) and a body that leans out of it and dips under braking.
 - Their engines rev up through the gears and drop at each change; the
-  tyres are heard on the asphalt, more the faster they go.
+  tyres are heard on the asphalt, more the faster they go. The vehicle you
+  drive screeches when you hold the brake (Space) at speed or take a bend
+  too fast. On a wet street it pulls away slower, needs a longer way to
+  stop and turns less at speed.
 - Traffic lights work: a junction with a signal pole (OpenStreetMap's) has
   two phases, 16 s of green and 3 s of amber each; the cars stop 7.5 m
   before it on red - and on amber when they still can -, queue behind one

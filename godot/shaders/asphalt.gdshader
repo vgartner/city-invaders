@@ -18,8 +18,28 @@ uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform float roughness = 0.91;
 uniform float normal_scale = 1.0;
 global uniform float city_wet;
+global uniform float city_rain;            // how hard it rains now: rings on the puddles
 
 varying vec3 at;
+
+float hash(vec2 p) {
+	vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
+
+// The rings of drops falling into standing water: one drop a cell of `size`
+// metres, each at its own moment; returns the slope to add to the normal.
+vec2 rings(vec2 p, float size, float seed) {
+	vec2 g = p / size;
+	vec2 id = floor(g) + seed;
+	vec2 f = fract(g) - 0.5 - (vec2(hash(id + 3.1), hash(id + 7.7)) - 0.5) * 0.5;
+	float t = fract(TIME * (0.9 + 0.5 * hash(id + 1.3)) + hash(id) * 9.0);
+	float d = length(f);
+	float r = t * 0.42;
+	float ring = sin((d - r) * 70.0) * smoothstep(0.05, 0.0, abs(d - r)) * (1.0 - t) * (1.0 - t);
+	return f / max(d, 1e-3) * ring;
+}
 
 void vertex() {
 	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -58,6 +78,10 @@ void fragment() {
 	ALBEDO = a;
 	ROUGHNESS = mix(mix(rough, 0.42, city_wet), 0.04, puddle);
 	SPECULAR = mix(0.5, 0.75, puddle);
-	NORMAL_MAP = texture(normal_tex, UV).rgb;
-	NORMAL_MAP_DEPTH = normal_scale * (1.0 - puddle);
+	vec3 nm = mix(texture(normal_tex, UV).rgb, vec3(0.5, 0.5, 1.0), puddle);
+	if (city_rain > 0.0 && puddle > 0.0) {
+		nm.xy += (rings(p, 0.36, 0.0) + rings(p + 0.17, 0.23, 40.0)) * 0.3 * min(1.0, city_rain * 1.5) * puddle;
+	}
+	NORMAL_MAP = nm;
+	NORMAL_MAP_DEPTH = mix(normal_scale, 1.0, puddle);
 }

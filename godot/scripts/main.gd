@@ -446,6 +446,7 @@ var _rain_fx: GPUParticles3D
 var _rain_snd: AudioStreamPlayer
 var _roof_cd := 0.0
 var _under_roof := false
+var _rain_sent := 0.0
 func set_rain(amount: float) -> void:
 	_rain_held = clampf(amount, -1.0, 1.0)
 
@@ -472,6 +473,9 @@ func _weather_tick(delta: float) -> void:
 		want = shower[0]
 		gather = shower[1]
 	rain = move_toward(rain, want, delta / 4.0)
+	if rain != _rain_sent:
+		_rain_sent = rain
+		RenderingServer.global_shader_parameter_set("city_rain", rain)
 	# the street: wet after half a minute of hard rain, dry again in a few minutes
 	if rain > 0.02:
 		set_wet(wet + delta * rain / 25.0)
@@ -517,16 +521,16 @@ func _setup_rain() -> void:
 	fall.initial_velocity_max = 19.0
 	fall.gravity = Vector3(0, -5, 0)
 	var streak := QuadMesh.new()
-	streak.size = Vector2(0.018, 0.55)
+	streak.size = Vector2(0.008, 0.42)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.8, 0.85, 0.92, 0.3)
+	mat.albedo_color = Color(0.8, 0.85, 0.92, 0.26)
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y       # upright, turned to the eye
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	streak.material = mat
 	_rain_fx = GPUParticles3D.new()
-	_rain_fx.amount = 2600
+	_rain_fx.amount = 3600
 	_rain_fx.lifetime = 0.85
 	_rain_fx.local_coords = false
 	_rain_fx.process_material = fall
@@ -5216,6 +5220,16 @@ var wet := 0.0
 func set_wet(amount: float) -> void:
 	wet = clampf(amount, 0.0, 1.0)
 	RenderingServer.global_shader_parameter_set("city_wet", wet)
+	if absf(wet - _ground_wet) > 0.04 or (wet != _ground_wet and (wet <= 0.0 or wet >= 1.0)):
+		_ground_wet = wet
+		# the other ground - sidewalks, setts, kerbs, the quay: darker and with a sheen, no puddles
+		for mat: StandardMaterial3D in _wet_ground:
+			var dry: Array = _wet_ground[mat]
+			mat.roughness = lerpf(dry[0], dry[0] * 0.42, wet)
+			mat.albedo_color = (dry[1] as Color).darkened(0.3 * wet)
+var _ground_wet := 0.0
+var _wet_ground := {}            # material -> [its dry roughness, its dry colour]
+const WET_GROUND := ["sidewalk*", "paving*", "curb*", "quay*"]
 
 
 ## The carriageway gets shaders/asphalt.gdshader in place of the map's plain
@@ -5254,6 +5268,13 @@ func _road_surface(city: Node) -> void:
 				sm.set_shader_parameter("normal_scale", mat.normal_scale)
 				_road_mats[mat] = sm
 			mesh.surface_set_material(i, _road_mats[mat])
+	for pattern: String in WET_GROUND:
+		for mi in city.find_children(pattern, "MeshInstance3D", true, false):
+			var mesh: Mesh = (mi as MeshInstance3D).mesh
+			for i in (mesh.get_surface_count() if mesh != null else 0):
+				var mat := mesh.surface_get_material(i) as StandardMaterial3D
+				if mat != null and not _wet_ground.has(mat):
+					_wet_ground[mat] = [mat.roughness, mat.albedo_color]
 
 
 ## The generated buildings' walls baked from the modular kit (osm2gltf

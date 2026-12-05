@@ -102,6 +102,11 @@ func _ready() -> void:
 ## the brake lights glow as tail lamps.
 const TYRE_ROLL := preload("res://assets/audio/tyre_roll.wav")
 static var _tyre_loop: AudioStreamWAV
+const TYRE_SKID := preload("res://assets/audio/tyre_skid.wav")
+static var _skid_loop: AudioStreamWAV
+var _skid: AudioStreamPlayer3D       # made the first time this vehicle slides
+var _slide := 0.0                    # 0..1: the tyres slide (full brake at speed, a bend taken too fast)
+const TYRES_SLIDE := 16              # a bit of `lamps`, so that it reaches every peer with them
 const LAMP_LEFT := 1
 const LAMP_RIGHT := 2
 const LAMP_HAZARD := 3
@@ -989,6 +994,9 @@ func _process(delta: float) -> void:
 		var bend: float = angle_difference(_last_yaw, rotation.y) / max(dist, 0.02) * sign      # 1 / radius, left > 0
 		_last_yaw = rotation.y
 		var acc: float = clampf((v - _last_v) / max(delta, 1e-4), -9.0, 5.0)
+		# sliding tyres: the server says so (TYRES_SLIDE rides in `lamps`), every peer hears it
+		_slide = lerpf(_slide, 1.0 if lamps & TYRES_SLIDE and driver_peer != 0 else 0.0, min(1.0, delta * 10.0))
+		_skid_sound(delta, get_tree().current_scene.get("wet"))
 		_last_v = v
 		var k: float = min(1.0, delta * 8.0)
 		_steer = lerpf(_steer, clampf(atan(_length * 0.6 * bend), -0.6, 0.6), k)
@@ -1360,6 +1368,9 @@ func _drive(delta: float) -> void:
 	var spec: Array = DRIVE.get(kind, DRIVE["car"])
 	var top: float = spec[0]
 	var acc: float = spec[1]
+	# a wet street holds less: slower away, a longer way to stop, less of the wheel's turn at speed
+	var street_wet: float = get_tree().current_scene.get("wet")
+	acc *= 1.0 - 0.2 * street_wet
 	if _input.x > 0.1:
 		_speed = move_toward(_speed, top, acc * delta * (1.0 if _speed >= 0 else 3.0))
 	elif _input.x < -0.1:
@@ -1367,13 +1378,14 @@ func _drive(delta: float) -> void:
 	else:
 		_speed = move_toward(_speed, 0.0, 1.5 * delta)
 	if _input.z > 0.5:
-		_speed = move_toward(_speed, 0.0, 14.0 * delta)
+		_speed = move_toward(_speed, 0.0, lerpf(14.0, 8.5, street_wet) * delta)
 	lamps = (LAMP_BRAKE if _input.z > 0.5 or (_input.x < -0.1 and _speed > 0.5) else 0) \
 			| (LAMP_REVERSE if _speed < -0.3 else 0) \
 			| (LAMP_HAZARD if Time.get_ticks_msec() < _hazard_until else 0)
 	var wheelbase: float = max(_length * 0.6, 1.0)
 	# less lock at speed, like a real car (and far easier to hold a lane)
 	var lock: float = spec[2] * lerp(1.0, 0.5, clamp(abs(_speed) / top, 0.0, 1.0))
+	lock *= 1.0 - 0.3 * street_wet * clampf(absf(_speed) / top, 0.0, 1.0)
 	var steer: float = _input.y
 	if kind in ["motoboy", "cyclist"]:
 		# a two-wheeler is short (about 1 m between its wheels here): at speed
@@ -1382,6 +1394,10 @@ func _drive(delta: float) -> void:
 		wheelbase = max(wheelbase, 1.4)
 		lock = spec[2] * lerp(1.0, 0.25, clamp(abs(_speed) / top, 0.0, 1.0))
 	rotation.y -= _speed / wheelbase * tan(steer * lock) * delta
+	# the tyres slide: the brake held on at speed, or more sideways pull than the street gives
+	if (_input.z > 0.5 and absf(_speed) > 4.0) \
+			or _speed * _speed * absf(tan(steer * lock)) / wheelbase > lerpf(8.5, 5.5, street_wet):
+		lamps |= TYRES_SLIDE
 	var fwd := Vector3(-sin(rotation.y), 0, -cos(rotation.y))
 	var main := get_tree().current_scene
 	var step := fwd * _speed * delta
@@ -1546,6 +1562,31 @@ func settle_parked() -> void:
 		_sleep(true)
 
 
+func _skid_sound(delta: float, street_wet: float) -> void:
+	if _slide < 0.1 or _wrecked:
+		if _skid != null and _skid.playing:
+			_skid.volume_db -= delta * 120.0          # let go: gone in a quarter of a second
+			if _skid.volume_db < -45.0:
+				_skid.stop()
+		return
+	if _skid == null:
+		if _skid_loop == null:
+			_skid_loop = TYRE_SKID.duplicate()
+			_skid_loop.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			_skid_loop.loop_end = _skid_loop.data.size() / 2
+		_skid = AudioStreamPlayer3D.new()
+		_skid.stream = _skid_loop
+		_skid.unit_size = 9.0
+		_skid.max_distance = 90.0
+		add_child(_skid)
+	if not _skid.playing:
+		_skid.volume_db = -30.0
+		_skid.play(randf() * 1.5)
+	# on a wet street tyres slide with far less of a screech
+	_skid.volume_db = lerpf(_skid.volume_db, linear_to_db(_slide) + Tune.skid_db - 9.0 * street_wet, min(1.0, delta * 14.0))
+	_skid.pitch_scale = (0.8 if kind in ["bus", "truck", "lorry"] else 1.0) * (0.94 + 0.1 * _slide)
+
+
 ## A parked, empty vehicle does nothing per frame and its engine is off
 ## until someone gets in (set_driven).
 ## the driver's radio is playing: the engine steps back under the music
@@ -1563,6 +1604,8 @@ func _sleep(on: bool) -> void:
 			_engine.play()
 	if _tyres and on:
 		_tyres.stop()
+	if _skid and on:
+		_skid.stop()
 
 
 func settle_now() -> void:
