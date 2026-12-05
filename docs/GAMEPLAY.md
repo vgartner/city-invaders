@@ -364,7 +364,10 @@ A repair shop builds a Porongo for a core and a circuit.
 - Cars, buses and trucks have a varnished paint that shows the sky, a soft
   shadow under them, front wheels that turn into the bend (the fleet's
   cars) and a body that leans out of it and dips under braking.
-- Their engines rev up through the gears and drop at each change; the
+- Their engines rev up through the gears and drop at each change - a car's
+  four cylinders, the deep diesel of buses and trucks, a courier's single -
+  and the one you drive growls with your foot down and mutters when you
+  lift it; the
   tyres are heard on the asphalt, more the faster they go. The vehicle you
   drive screeches when you hold the brake (Space) at speed or take a bend
   too fast. On a wet street it pulls away slower, needs a longer way to

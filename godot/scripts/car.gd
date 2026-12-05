@@ -58,8 +58,9 @@ var _rider_parts: Array = []          # horseman: rider mesh, hat and scarf
 var _box_centre := Vector3.ZERO
 var _cs: CollisionShape3D
 var _reel: Node3D                     # harvester: the spinning shredder
-var _engine: AudioStreamPlayer3D
-var _engine_base := 1.0
+var _engine: EngineSound             # engine_sound.gd: loops by engine speed, throttle on and off
+var _revs := 0.0                     # the engine's speed now, rpm
+var _foot := 0.0                     # the local driver's throttle (drive_input)
 var _engine_db := -12.0              # this kind's base level (Tune.engine_* on top)
 var _gear := 0                       # the engine note climbs through each gear and drops at the change
 var _gear_top := GEAR_TOP            # m/s at which this kind changes up from each gear
@@ -434,21 +435,13 @@ func _build_visual() -> void:
 	if kind in ["car", "bus", "truck", "motoboy", "lorry"] and get_tree().current_scene.get("night"):
 		_headlights(box)
 	if kind in ["car", "bus", "truck", "motoboy", "harvester", "lorry"]:
-		# engine note: low idle, rising with speed; only heard close by
-		_engine = AudioStreamPlayer3D.new()
-		# a recorded car engine loop (qubodup, CC-BY 3.0), pitched per vehicle:
-		# it was recorded revving, so idle sits well below 1.0
-		var st: AudioStreamWAV = (load("res://assets/audio/engine_recorded.wav") as AudioStreamWAV).duplicate()
-		st.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		st.loop_end = st.data.size() / 2
-		_engine.stream = st
-		_engine_db = {"bus": -6.0, "truck": -5.0, "harvester": -3.0, "motoboy": -10.0}.get(kind, -12.0)
-		_engine.volume_db = _engine_db + Tune.engine_db
-		_engine.unit_size = 6.0
-		_engine.max_distance = 60.0
-		_engine.autoplay = true
-		_engine_base = {"bus": 0.3, "truck": 0.27, "lorry": 0.29, "harvester": 0.24, "motoboy": 0.62}.get(kind, 0.42)
-		_engine.pitch_scale = _engine_base
+		# the engine: a modelled one, its loops crossfaded by its speed (engine_sound.gd);
+		# a diesel six for the heavy ones, a single for the motorbike; only heard close by
+		_engine = EngineSound.new()
+		_engine.engine = "heavy" if kind in ["bus", "truck", "lorry", "harvester"] else ("moto" if kind == "motoboy" else "car")
+		_engine.tone = {"harvester": 0.85, "truck": 0.93, "lorry": 0.97}.get(kind, 1.0) * (0.95 + 0.1 * fposmod(float(get_instance_id()) * 0.618, 1.0))
+		_engine_db = {"bus": -1.0, "truck": 0.0, "harvester": 2.0, "motoboy": -5.0}.get(kind, -7.0)
+		_revs = _engine.idle_rpm()
 		add_child(_engine)
 		if kind in ["bus", "truck", "lorry", "harvester"]:       # heavy: short gears
 			_gear_top = [4.0, 8.0, 12.5, 18.0, 60.0]
@@ -1002,16 +995,18 @@ func _process(delta: float) -> void:
 			_gear -= 1
 		var gear_from: float = _gear_top[_gear - 1] if _gear > 0 else 0.0
 		var in_gear: float = clamp((v - gear_from) / (_gear_top[_gear] - gear_from), 0.0, 1.0)
-		var revs: float = lerp(1.0 if _gear == 0 else 1.42 + 0.05 * _gear, 2.0 + 0.05 * _gear, in_gear)
-		_engine.pitch_scale = lerp(_engine.pitch_scale, _engine_base * revs, min(1.0, delta * 3.5))
+		var revs: float = lerp(0.0 if _gear == 0 else 0.33 + 0.03 * _gear, 0.74 + 0.04 * _gear, in_gear)
+		_revs = lerp(_revs, lerpf(_engine.idle_rpm(), _engine.top_rpm(), revs), min(1.0, delta * 3.5))
 		# louder as it revs; the one you drive is heard close up, not from the chase camera's distance
 		var mine := driver_peer != 0 and driver_peer == multiplayer.get_unique_id()
 		var want_db: float = _engine_db + Tune.engine_db + clamp(v / 20.0, 0.0, 1.0) * Tune.engine_rev_db \
 				+ (Tune.engine_driving_db if mine else 0.0) - (RADIO_DUCK_DB if mine and radio_on else 0.0)
-		_engine.volume_db = lerp(_engine.volume_db, want_db, min(1.0, delta * 4.0))
 		_engine.unit_size = 14.0 if mine else 6.0
-		if _wrecked and _engine.playing:
-			_engine.stop()
+		_engine.full = mine                # the driver hears the throttle open and shut
+		if _wrecked:
+			_engine.silence()
+		else:
+			_engine.drive(_revs, _foot, want_db, delta)
 		_spray_tick(v)
 		if _tyres:
 			# nothing at walking pace, then louder and higher with the speed; on a wet street the water hisses
@@ -1364,6 +1359,8 @@ func set_driven(peer: int) -> void:
 @rpc("any_peer", "call_local", "unreliable")
 func drive_input(throttle: float, steer: float, handbrake: float) -> void:
 	var sender := multiplayer.get_remote_sender_id()
+	if sender == 0:
+		_foot = absf(throttle)          # (the driver's own engine sound)
 	if multiplayer.is_server() and (sender if sender != 0 else 1) == driver_peer:
 		_input = Vector3(clamp(throttle, -1, 1), clamp(steer, -1, 1), handbrake)
 
@@ -1731,11 +1728,8 @@ const RADIO_DUCK_DB := 12.0
 func _sleep(on: bool) -> void:
 	set_physics_process(not on and multiplayer.is_server())
 	set_process(not on)
-	if _engine:
-		if on:
-			_engine.stop()
-		elif not _engine.playing:
-			_engine.play()
+	if _engine and on:
+		_engine.silence()
 	if _tyres and on:
 		_tyres.stop()
 	if _skid and on:

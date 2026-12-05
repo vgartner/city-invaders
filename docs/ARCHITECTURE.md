@@ -20,6 +20,7 @@ There are no hand-made scenes: `main.tscn` only holds `main.gd`.
 | `director.gd` | AI director (Left 4 Dead style): intensity per player, BUILD_UP / PEAK / RELAX phases, waves, breather drops |
 | `bus_routes.gd` | Graph-owned, bounded reverse-distance cache shared by buses; reverse adjacency preserves existing route choices; invalidated by tile road changes |
 | `car.gd` | Traffic: cars, buses, the Charrua tanker, motorcycle couriers, cyclists, horsemen, and the parked armoured harvester. Follows the road graph; drivers bail out when shot; player-driven arcade handling |
+| `engine_sound.gd` | `EngineSound`: a vehicle's engine from loops by engine speed, throttle open and shut (see Vehicle sound below) |
 | `vegetation_trees.gd`, `grass_detail.gd` | Shared branched tree templates and camera-local, budgeted MultiMesh grass on actual lawn surfaces; active city/tile ownership |
 | `props.gd` | Street furniture from `<map>.props.json`: trees (with shot-able crowns), lamps, signals, bins, stalls, the tram, parked cars, street name signs; destructible props |
 | `pickup.gd` | Pickups: churrasco, chimarrão, remédio, Fruki, pala, ammo, weapons |
@@ -131,8 +132,15 @@ are worked out in `_process` from how the vehicle moved, so they need no
 network state.
 
 Vehicle sound (`car.gd` `_process`, also from how the vehicle moved): the
-recorded engine loop's pitch climbs through each gear (`GEAR_TOP`, shorter
-gears for heavy vehicles) and falls back at the change up; a second player,
+engine's speed climbs through each gear (`GEAR_TOP`, shorter gears for heavy
+vehicles) and falls back at the change up. `engine_sound.gd` (`EngineSound`)
+plays it: loops of a modelled engine at five speeds, throttle open ("on")
+and shut ("off"), made by `tools/assets/gen_engine.py` for a car's four
+cylinders, a heavy diesel six and a motorbike's single. The two loops next
+to the engine's speed play, each pitched to it and crossfaded at equal
+power; the vehicle the player drives also crossfades on against off with
+the throttle (`_foot`, from `drive_input`), the traffic plays the on loops
+only. A second player,
 `_tyres`, loops the synthesised tyre noise (`tools/assets/gen_tyres.py`),
 silent at walking pace, louder and higher with speed and on a wet street.
 A driven vehicle whose tyres slide - the server decides in `_drive`: the

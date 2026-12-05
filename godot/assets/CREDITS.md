@@ -11,6 +11,7 @@
 | Gunshots and robot phaser (`assets/audio/gun_*.wav`, `robot_phaser_*.wav`) | Synthesised by `tools/gen_gunshots.py` | — |
 | Tyres rolling on asphalt and sliding (`assets/audio/tyre_roll.wav`, `tyre_skid.wav`) | Synthesised by `tools/assets/gen_tyres.py` | — |
 | Vehicle crashes (`assets/audio/crash_*.wav`) | Synthesised by `tools/assets/gen_crash.py` | — |
+| Engines (`assets/audio/engine/engine_*.wav`) | Synthesised by `tools/assets/gen_engine.py` | — |
 | Rain (`assets/audio/amb_rain.wav`) | Synthesised by `tools/assets/gen_rain.py` | — |
 | Robot URB-07, URB-07 dropship, weapons, medkit, ammo crate, menu key art | Generated for this project | — |
 | URB-07 part-specific PBR finish (`common/enemies/robot/`), retained palette source and packed editable source | Original project robot; original procedural panel seams, fasteners, vents and wear built by `tools/assets/urb07_finish.py`. No third-party art incorporated | CC BY-SA 4.0 |
@@ -40,7 +41,7 @@
 | Bus shelter (`assets/common/props/bus_shelter/`), laço (`assets/rio_grande_do_sul/pickups/laco/`, `assets/rio_grande_do_sul/weapons/laco/`) | Modelled for this game from scratch (AI-assisted Blender workflow; the laço's arm reuses the AX-07 first-person rig) | CC BY-SA 4.0 |
 | Quero-quero (`assets/rio_grande_do_sul/birds/quero_quero_*.glb`) and the folded pala (`assets/rio_grande_do_sul/pickups/pala/pala.glb`) | Modelled for this game from scratch (AI-assisted Blender workflow, photos as reference only) | CC BY-SA 4.0 |
 | Quero-quero call (`assets/audio/quero_quero_*.wav`) | Synthesised by `tools/gen_bird_calls.py` | CC0 |
-| Engine sound (`assets/audio/engine_recorded.wav`, mixed to mono) | "Car Engine Loop 96kHz, 4s" by qubodup, [OpenGameArt](https://opengameart.org/content/car-engine-loop-96khz-4s) | CC-BY 3.0 |
+| Engine sound, no longer played (`assets/audio/engine_recorded.wav`, mixed to mono) | "Car Engine Loop 96kHz, 4s" by qubodup, [OpenGameArt](https://opengameart.org/content/car-engine-loop-96khz-4s) | CC-BY 3.0 |
 | Petrol station (`assets/rio_grande_do_sul/landmarks/posto_charrua.glb`) | Unbranded model made for this game from scratch (AI-assisted Blender workflow); Charrua livery drawn by `tools/charrua_livery.py` with the Charrua logo (trademark of its owner) | CC BY-SA 4.0 |
 | Laçador monument v3 (`assets/rio_grande_do_sul/gaucho/lacador_v3_com_pedestal.glb`, in use) | Third Blender reconstruction from the same 17 photographs (120k-triangle game version: contrapposto pose, sculpted face, hands and clothing), body base adapted from MakeHuman assets (CC0); not the UFRGS scan or the Sketchfab model; on the v1 granite pedestal | — |
 | Laçador monument v2 (`assets/rio_grande_do_sul/gaucho/lacador_v2_com_pedestal.glb`) | Second Blender reconstruction from 17 photographs of Antônio Caringi's statue (40k-triangle LOD, not the UFRGS scan or the Sketchfab model), body base adapted from MakeHuman assets (CC0); on the v1 granite pedestal | — |
