@@ -4994,7 +4994,15 @@ func leisure_spawns(under: Node) -> Array:
 			continue
 		var n: int = int(Civilian.kind_of(models[0]).get("per_place", 4))
 		var roam: float = float(Civilian.kind_of(models[0]).get("roam", 5.0))
+		var field: Array = Civilian.kind_of(models[0]).get("field", [])
 		for k in n:
+			if field.size() == 2:
+				# a fenced field (no walkable mesh inside): anywhere on it, and they stay in
+				var spot: Vector3 = (lm as Node3D).to_global(Vector3(randf_range(-field[0], field[0]), 0, randf_range(-field[1], field[1])))
+				out.append({"pos": spot + Vector3(0, 0.4, 0), "model": models[k % models.size()],
+						"home": (lm as Node3D).global_position, "home_yaw": randf() * TAU,
+						"cage": (lm as Node3D).global_transform, "cage_half": Vector2(field[0], field[1])})
+				continue
 			var off := Vector3(randf_range(-roam, roam), 0, randf_range(-roam, roam)) * 0.7
 			var at := NavigationServer3D.map_get_closest_point(map, (lm as Node3D).global_position + off)
 			out.append({"pos": at + Vector3(0, 0.1, 0), "model": models[k % models.size()],
@@ -6933,6 +6941,8 @@ func _spawn_civilian_node(data: Variant) -> Node:
 	c.model_idx = data["model"]
 	c.home = data.get("home", Vector3.INF)
 	c.home_yaw = data.get("home_yaw", 0.0)
+	c.cage = data.get("cage", Transform3D())
+	c.cage_half = data.get("cage_half", Vector2.ZERO)
 	c.waiting_at = data.get("wait", Vector3.INF)
 	c.position = data["pos"]
 	if multiplayer.is_server():

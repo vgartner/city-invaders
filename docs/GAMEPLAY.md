@@ -417,7 +417,9 @@ A repair shop builds a Porongo for a core and a circuit.
   what the shop gives: medicine at a pharmacy, mate or food at markets,
   bakeries and restaurants. Inside, robots can't follow
 - Five-a-side pitches and playgrounds where OpenStreetMap has them, with
-  football players (Inter and Grêmio shirts) and children playing; the
+  football players (Inter and Grêmio shirts) and children playing. The
+  players stay inside their fence: from a robot they run to the far side of
+  the field; the
   children are never harmed and robots leave them alone
 - Cars stop before a zebra crossing someone is on; the crossings are where
   OpenStreetMap has them

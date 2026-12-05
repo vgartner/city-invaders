@@ -81,7 +81,7 @@ Everyone on foot is data too. The types in `types.json`:
 | `Person` | - | `health` 45, `speed` {walk 1.2, run 4.0} m/s, `react` "flee", `hunted` (robots go for it), `capsule` {radius, height}, `gait` "shared", `spawn` "street", `share` 1 |
 | `Pedestrian` | Person | - |
 | `Skater` | Person | `gait` "own" (push/ride clips), speed {walk 3.9, run 5.5}, `share` 0.15 |
-| `Footballer` | Person | `spawn` "pitch", `roam` 13 m, speed {walk 1.15, run 3.0}, `share` 0 (the shared walk: their pack's own `walk` and `run` held the arms tucked in) |
+| `Footballer` | Person | `spawn` "pitch", `roam` 13 m, `field` [14.5, 24.5] (half the playing field in the pitch model's metres, x and z: a fenced pitch has no walkable mesh inside, so they are put on the field and walk and flee straight across it, never out of the fence), speed {walk 1.15, run 3.0}, `share` 0 (the shared walk: their pack's own `walk` and `run` held the arms tucked in) |
 | `Vendor` | Person | `spawn` "stall", `idle` "idle_selling" |
 | `Police` | Person | `spawn` "patrol", `react` "fight", `health` 75, `armed`, `standoff` 22 m, `idle` "idle_alert" |
 | `Animal` | - | `gait` "own", `hunted` false |

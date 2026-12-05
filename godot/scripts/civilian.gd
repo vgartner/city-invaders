@@ -60,6 +60,8 @@ var _shot_cd := 0.0
 var _firing := 0.0
 var home := Vector3.INF          # vendors: the spot behind their stall
 var waiting_at := Vector3.INF    # waiting for the bus at this stop
+var cage := Transform3D()        # footballers: their fenced pitch (the landmark's place) ...
+var cage_half := Vector2.ZERO    # ... and its half size in the model's metres; zero: no cage
 var _boarding: Node3D            # walking to the bus door, gets on (and is gone)
 var home_yaw := 0.0
 var _stature := 1.0
@@ -452,6 +454,9 @@ func _physics_process(delta: float) -> void:
 			velocity.z = 0
 			move_and_slide()
 			return
+	if cage_half != Vector2.ZERO:
+		_caged_tick(speed, delta)
+		return
 	if not vendor and home != Vector3.INF and state == State.WANDER and float(person.get("roam", 0.0)) > 0.0:
 		# a footballer on its pitch, a child at the playground: wander about the spot
 		# (a goal far from the spot - it ran from a robot - is dropped for one
@@ -566,6 +571,51 @@ func _physics_process(delta: float) -> void:
 			_free_t = 0.0
 			_unsticks = 0
 	if move.length() > 0.1:
+		rotation.y = lerp_angle(rotation.y, atan2(-move.x, -move.z), min(1.0, delta * 8.0))
+
+
+
+## A footballer in its fenced pitch. The walkable mesh has nothing in there (a
+## closed yard is dropped from it, open_world.drop_islands), so the players
+## walk straight from one spot of the field to the next, and from a robot to
+## the field's far side - they never ask for a path, which would lead out to
+## the pavement round the fence.
+func _caged_tick(speed: float, delta: float) -> void:
+	if state == State.FLEE:
+		var here := cage.affine_inverse() * global_position
+		var from := cage.affine_inverse() * _threat
+		var corner := Vector3(-signf(from.x - here.x) * cage_half.x, 0, -signf(from.z - here.z) * cage_half.y)
+		if _goal == Vector3.INF or ((cage.affine_inverse() * _goal) - corner).length() > 8.0:
+			# towards that corner, each to a spot of its own
+			_goal = cage * (corner - Vector3(signf(corner.x) * randf_range(0.0, 5.0), 0, signf(corner.z) * randf_range(0.0, 5.0)))
+	elif _goal == Vector3.INF or Vector2(global_position.x - _goal.x, global_position.z - _goal.z).length() < 0.8:
+		_pause -= delta
+		if _pause > 0.0:
+			velocity.x = 0
+			velocity.z = 0
+			move_and_slide()
+			return
+		_goal = cage * Vector3(randf_range(-cage_half.x, cage_half.x), 0, randf_range(-cage_half.y, cage_half.y))
+		_pause = randf_range(1.0, 4.0)
+	var move := _goal - global_position
+	move.y = 0
+	move = move.normalized() * speed if move.length() > 0.3 else Vector3.ZERO
+	velocity.x = move.x * _step_scale
+	velocity.z = move.z * _step_scale
+	var before := global_position
+	move_and_slide()
+	velocity.x = move.x
+	velocity.z = move.z
+	if move != Vector3.ZERO and state == State.WANDER \
+			and Vector2(global_position.x - before.x, global_position.z - before.z).length() < speed * delta * 0.25:
+		_stuck += delta
+		if _stuck > 0.6:                       # a goalpost, another player: somewhere else
+			_stuck = 0.0
+			_goal = Vector3.INF
+			_pause = 0.0
+	else:
+		_stuck = 0.0
+	if move != Vector3.ZERO:
 		rotation.y = lerp_angle(rotation.y, atan2(-move.x, -move.z), min(1.0, delta * 8.0))
 
 
