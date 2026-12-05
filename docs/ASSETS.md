@@ -87,6 +87,7 @@ between tracks; the in-place fixes need each track's own), `gait.py`,
 - `tools/assets/fix_arms.py` – arms closer to the body
 - `tools/assets/arm_swing.py` – stronger arm swing in `sprint`
 - `tools/assets/fix_cyclist_crank.py` – cyclists pedalling backwards
+- `tools/assets/fix_car_lamps.py [--write]` – the traffic fleet (`assets/common/cars/car_*.glb`): seats tail lamps and headlamps, with their housings, on the body where they were modelled hanging past a rounded corner or the boot lid; a fixed file is marked and skipped
 - `tools/assets/team_shirts.py <ped.glb> gremio|inter <out.glb>` – a fan in club colours
 
 ### Vehicles (`cars/`, `buses/`, `trucks/`, `motoboys/`, `cyclists/`, `horses/`)
