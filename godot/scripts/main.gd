@@ -5562,9 +5562,11 @@ func _cinema_screen(mi: MeshInstance3D, film := "") -> void:
 
 func _update_screens() -> void:
 	var p := _local_player()
+	# the screens of a phase that was left are gone with its map
+	_screens = _screens.filter(func(s): return is_instance_valid(s[0]) and is_instance_valid(s[1]))
 	for s in _screens:
 		var player: VideoStreamPlayer = s[0]
-		if not is_instance_valid(player) or p == null:
+		if p == null:
 			continue
 		var d: float = (s[1] as Node3D).global_position.distance_to(p.global_position)
 		player.paused = d > 45.0
