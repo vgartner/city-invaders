@@ -12,7 +12,7 @@
   "maps/gasometro/facades/facades_clean.json",
   "maps/gasometro/facades/facades_commons_clean.json"
  ],
- "terrain": "maps/gasometro/data/terrain.json",
+ "terrain": "maps/terrain/porto_alegre.json",
  "textures": "maps/gasometro/out/gasometro_tex",
  "start": [
   -40,

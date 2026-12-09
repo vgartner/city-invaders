@@ -1,0 +1,521 @@
+{
+  "date": "2026-12-09",
+  "baseline_commit": "21f9745",
+  "source_grid": {
+    "path": "maps/terrain/porto_alegre.json",
+    "schema": "city-invaders.elevation/1",
+    "frame": {
+      "lat": -30.03,
+      "lon": -51.229,
+      "axes": "east_north",
+      "units": "metres"
+    },
+    "vertical": {
+      "offset_m": 0.0,
+      "water_m": -1.4,
+      "datum": "game"
+    },
+    "step_m": 10.0,
+    "samples": 1509200,
+    "extent_m": [
+      -3180.0,
+      -5750.0,
+      7810.0,
+      7960.0
+    ]
+  },
+  "maps_rebuilt": [
+    "centro",
+    "centro_world_0_0",
+    "centro_world_0_1",
+    "centro_world_0_2",
+    "centro_world_1_0",
+    "centro_world_1_1",
+    "centro_world_1_2",
+    "centro_world_2_0",
+    "centro_world_2_1",
+    "centro_world_2_2",
+    "gasometro",
+    "mercado",
+    "poa"
+  ],
+  "unit_tests_passed": 9,
+  "script_parse_errors": 0,
+  "runtime_test_port": 24703,
+  "performance_note": "No comparative FPS benchmark. Heights are baked into generated meshes; no game frame reads the shared grid.",
+  "maps": {
+    "poa": {
+      "triangles_before": 156399,
+      "triangles_after": 156376,
+      "spawn_before": [
+        108.84526777819733,
+        23.661552793155213,
+        4.156890400215875
+      ],
+      "spawn_after": [
+        108.84526777819733,
+        8.672166080923866,
+        4.156890400215875
+      ],
+      "manual_walk_m": 13.42,
+      "autoplay_s": 60.02,
+      "coverage": {
+        "activity_s": {
+          "fight": 4.74999999999999,
+          "pickup": 54.5166666666649,
+          "start": 0.0166666666666667,
+          "stuck": 0.733333333333334
+        },
+        "discontinuity_m": 0.0,
+        "foot_m": 570.5,
+        "relocation_m": 0.0,
+        "stationary_combat_s": 2.2,
+        "stationary_s": 5.7,
+        "time_s": 60.0,
+        "unique_cells_50m": 13,
+        "vehicle_m": 0.0,
+        "weapon_s": {
+          "espeto": 1.95,
+          "machinegun": 41.0166666666656,
+          "revolver": 12.8833333333336,
+          "shotgun": 4.16666666666666
+        }
+      },
+      "counts": {
+        "containers": 0,
+        "drives": 0,
+        "grenades": 0,
+        "pickups": 4,
+        "reloads": 0,
+        "robots_shot": 2,
+        "shots": 10,
+        "trades": 0
+      },
+      "engine_errors": [],
+      "script_errors": [],
+      "renderer_errors": [],
+      "street_audit": {
+        "step_m": 2,
+        "metres": 4304,
+        "totals": {
+          "blocked": 2,
+          "dent": 3,
+          "hole": 1,
+          "steep": 34,
+          "step": 2,
+          "tilt": 2
+        }
+      }
+    },
+    "centro": {
+      "triangles_before": 337699,
+      "triangles_after": 337746,
+      "spawn_before": [
+        108.84526777819733,
+        23.662210489717836,
+        4.156890400215875
+      ],
+      "spawn_after": [
+        108.84526777819733,
+        8.671743336565008,
+        4.156890400215875
+      ],
+      "manual_walk_m": 14.82,
+      "autoplay_s": 60.02,
+      "coverage": {
+        "activity_s": {
+          "drive": 13.7666666666669,
+          "fight": 0.833333333333334,
+          "pickup": 44.9999999999987,
+          "start": 0.0166666666666667,
+          "to_car": 0.4
+        },
+        "discontinuity_m": 0.0,
+        "foot_m": 415.1,
+        "relocation_m": 0.0,
+        "stationary_combat_s": 0.2,
+        "stationary_s": 2.4,
+        "time_s": 60.0,
+        "unique_cells_50m": 10,
+        "vehicle_m": 118.5,
+        "weapon_s": {
+          "espeto": 14.5000000000003,
+          "machinegun": 45.5166666666654
+        }
+      },
+      "counts": {
+        "containers": 0,
+        "drives": 1,
+        "grenades": 0,
+        "pickups": 3,
+        "reloads": 0,
+        "robots_shot": 1,
+        "shots": 5,
+        "trades": 0
+      },
+      "engine_errors": [],
+      "script_errors": [],
+      "renderer_errors": [],
+      "street_audit": {
+        "step_m": 2,
+        "metres": 5226,
+        "totals": {
+          "dent": 5,
+          "steep": 98,
+          "step": 9,
+          "tilt": 10
+        }
+      }
+    },
+    "mercado": {
+      "triangles_before": 129060,
+      "triangles_after": 129033,
+      "spawn_before": [
+        62.04683459102742,
+        21.624188338895166,
+        -105.12702594034072
+      ],
+      "spawn_after": [
+        62.04683459102742,
+        4.114785854357813,
+        -105.12702594034072
+      ],
+      "manual_walk_m": 14.92,
+      "autoplay_s": 60.02,
+      "coverage": {
+        "activity_s": {
+          "fight": 21.2333333333334,
+          "pickup": 37.0666666666658,
+          "start": 0.0166666666666667,
+          "stuck": 1.7
+        },
+        "discontinuity_m": 0.0,
+        "foot_m": 387.0,
+        "relocation_m": 0.0,
+        "stationary_combat_s": 15.0,
+        "stationary_s": 17.8,
+        "time_s": 60.0,
+        "unique_cells_50m": 7,
+        "vehicle_m": 0.0,
+        "weapon_s": {
+          "espeto": 4.84999999999999,
+          "laco": 7.44999999999998,
+          "machinegun": 20.6833333333334,
+          "shotgun": 27.0333333333331
+        }
+      },
+      "counts": {
+        "containers": 0,
+        "drives": 0,
+        "grenades": 0,
+        "pickups": 2,
+        "reloads": 4,
+        "robots_shot": 1,
+        "shots": 67,
+        "trades": 0
+      },
+      "engine_errors": [],
+      "script_errors": [],
+      "renderer_errors": [],
+      "street_audit": {
+        "step_m": 4,
+        "metres": 3360,
+        "totals": {
+          "blocked": 5
+        }
+      }
+    },
+    "gasometro": {
+      "triangles_before": 236193,
+      "triangles_after": 236201,
+      "spawn_before": [
+        -37.421021274770176,
+        6.826005311788921,
+        19.40762525776904
+      ],
+      "spawn_after": [
+        -37.421021274770176,
+        4.25975222292927,
+        19.40762525776904
+      ],
+      "manual_walk_m": 13.75,
+      "autoplay_s": 60.02,
+      "coverage": {
+        "activity_s": {
+          "fight": 9.66666666666673,
+          "pickup": 49.5666666666651,
+          "start": 0.0166666666666667,
+          "stuck": 0.766666666666667
+        },
+        "discontinuity_m": 0.0,
+        "foot_m": 503.2,
+        "relocation_m": 0.0,
+        "stationary_combat_s": 2.1,
+        "stationary_s": 5.1,
+        "time_s": 60.0,
+        "unique_cells_50m": 12,
+        "vehicle_m": 0.0,
+        "weapon_s": {
+          "machinegun": 60.0166666666645
+        }
+      },
+      "counts": {
+        "containers": 0,
+        "drives": 0,
+        "grenades": 0,
+        "pickups": 1,
+        "reloads": 0,
+        "robots_shot": 1,
+        "shots": 5,
+        "trades": 0
+      },
+      "engine_errors": [],
+      "script_errors": [],
+      "renderer_errors": [],
+      "street_audit": {
+        "step_m": 2,
+        "metres": 4184,
+        "totals": {
+          "dent": 1,
+          "steep": 69,
+          "step": 5,
+          "tilt": 9
+        }
+      }
+    }
+  },
+  "world": {
+    "id": "centro_world_1_1",
+    "tiles": [
+      {
+        "id": "centro_world_0_0",
+        "nav_ready": true,
+        "before": [
+          -269.05,
+          4.45,
+          87.76
+        ],
+        "after": [
+          -269.05,
+          4.16,
+          82.93
+        ],
+        "walk_distance_m": 4.83869817202933
+      },
+      {
+        "id": "centro_world_0_1",
+        "nav_ready": true,
+        "before": [
+          -227.95,
+          3.82,
+          43.59
+        ],
+        "after": [
+          -228.13,
+          3.83,
+          38.71
+        ],
+        "walk_distance_m": 4.8833287827055045
+      },
+      {
+        "id": "centro_world_0_2",
+        "nav_ready": true,
+        "before": [
+          -241.73,
+          2.66,
+          -175.78
+        ],
+        "after": [
+          -241.73,
+          2.66,
+          -180.53
+        ],
+        "walk_distance_m": 4.75
+      },
+      {
+        "id": "centro_world_1_0",
+        "nav_ready": true,
+        "before": [
+          114.32,
+          14.62,
+          85.32
+        ],
+        "after": [
+          114.32,
+          13.62,
+          80.4
+        ],
+        "walk_distance_m": 5.020597573994541,
+        "ground_raycast": {
+          "collider": "asphalt__c0_0",
+          "hit": true,
+          "normal": [
+            -0.01,
+            1.0,
+            -0.03
+          ],
+          "pos": [
+            114.32,
+            13.83,
+            85.32
+          ]
+        },
+        "checked_after_collision_ready": true
+      },
+      {
+        "id": "centro_world_1_1",
+        "nav_ready": true,
+        "before": [
+          22.93,
+          12.67,
+          70.19
+        ],
+        "after": [
+          22.93,
+          12.82,
+          65.43
+        ],
+        "walk_distance_m": 4.76236285891782
+      },
+      {
+        "id": "centro_world_1_2",
+        "nav_ready": true,
+        "before": [
+          21.26,
+          2.92,
+          -176.71
+        ],
+        "after": [
+          21.26,
+          2.96,
+          -181.54
+        ],
+        "walk_distance_m": 4.830165628630125
+      },
+      {
+        "id": "centro_world_2_0",
+        "nav_ready": true,
+        "before": [
+          303.55,
+          18.05,
+          88.67
+        ],
+        "after": [
+          303.55,
+          17.76,
+          83.67
+        ],
+        "walk_distance_m": 5.008402939061513
+      },
+      {
+        "id": "centro_world_2_1",
+        "nav_ready": true,
+        "before": [
+          274.37,
+          13.72,
+          34.3
+        ],
+        "after": [
+          274.37,
+          13.86,
+          30.16
+        ],
+        "walk_distance_m": 4.142366473406231
+      },
+      {
+        "id": "centro_world_2_2",
+        "nav_ready": true,
+        "before": [
+          325.84,
+          3.81,
+          -175.84
+        ],
+        "after": [
+          325.84,
+          3.75,
+          -180.76
+        ],
+        "walk_distance_m": 4.920365840057005
+      }
+    ],
+    "errors": []
+  },
+  "uruguai_followup": {
+    "ground": {
+      "collider": "asphalt__c0_0",
+      "hit": true,
+      "normal": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "pos": [
+        -16.43,
+        2.81,
+        -277.54
+      ]
+    },
+    "before": [
+      -16.43,
+      2.81,
+      -277.54
+    ],
+    "after": [
+      -16.43,
+      2.8,
+      -282.54
+    ],
+    "errors": {
+      "errors": []
+    }
+  },
+  "remaining_checks": [
+    "Street audit flags include steep grades, slope transitions and obstacles; counts are sampled positions, not a count of unique faults.",
+    "Bridge decks and underpasses require distinct geometry and road layers; a single ground heightfield does not resolve that topology.",
+    "The Rua Uruguai audit flag has ground triangles in both baseline and rebuilt scenes; the targeted live ray and movement check is recorded separately.",
+    "The distant visual land is limited to the available grid coverage. This is central Porto Alegre, not the full municipal extent."
+  ],
+  "ground_controls_m": {
+    "Mercado": 2.959,
+    "Paco": 2.949,
+    "Alfandega": 2.799,
+    "Matriz": 33.581
+  },
+  "waterfront_checks": {
+    "water_level_m": -1.4,
+    "land_cover_at_two_boat_positions": false,
+    "generated_props_in_water": 0,
+    "authored_boats_and_docks_preserved": 4,
+    "live_rays": {
+      "-86,-105": {
+        "collider": "catamara_passageiros_25m",
+        "hit": true,
+        "normal": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "pos": [
+          -86.0,
+          0.93,
+          -105.0
+        ]
+      },
+      "-76,-152": {
+        "collider": "barco_passeio_vapor_30m",
+        "hit": true,
+        "normal": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "pos": [
+          -76.0,
+          5.43,
+          -152.0
+        ]
+      }
+    },
+    "visual_review": true
+  }
+}

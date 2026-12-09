@@ -198,9 +198,15 @@ def main():
             log("Overture step failed (duckdb / network): OSM buildings only")
     osm_rel = str(osm_json.relative_to(ROOT))
 
-    # 2. terrain
-    if not a.osm_file:
+    # 2. terrain: phases in a covered city share its ground and vertical reference.
+    from elevation import shared_grid_for
+    terrain_path = shared_grid_for(ROOT, lat, lon, bounds_all)
+    if terrain_path:
+        log(f"shared city elevation: {terrain_path}")
+    elif not a.osm_file:
         run([PY, "tools/map/terrain.py", "--lat", lat, "--lon", lon, "--bounds", *bounds_all, "--out", d / "data" / "terrain.json"])
+
+        terrain_path = f"maps/{city}/data/terrain.json"
 
     # 3. facades from Mapillary
     facades = []
@@ -227,7 +233,7 @@ def main():
         md = ROOT / "maps" / mid
         md.mkdir(parents=True, exist_ok=True)
         cfg = {"osm": osm_rel, "lat": lat, "lon": lon, "bounds": b, "facades": facades,
-               "terrain": "" if a.osm_file else f"maps/{city}/data/terrain.json", "textures": f"maps/{city}/out/{city}_tex",
+               "terrain": terrain_path or "", "textures": f"maps/{city}/out/{city}_tex",
                "start": [b[0] + 40.0, 0.0], "out": f"godot/city/{mid}.glb", "user": f"maps/{city}/user",
                "ring": True}                    # car roads end at the outer road loop
         (md / "build.json").write_text(json.dumps(cfg, indent=1) + "\n")

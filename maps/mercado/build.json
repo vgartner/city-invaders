@@ -6,7 +6,7 @@
   "maps/poa/facades/facades_clean.json",
   "maps/poa/facades/facades_commons_clean.json"
  ],
- "terrain": "maps/poa/data/terrain.json",
+ "terrain": "maps/terrain/porto_alegre.json",
  "textures": "maps/poa/out/poa_tex",
  "start": [
   60,

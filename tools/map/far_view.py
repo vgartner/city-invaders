@@ -303,6 +303,8 @@ class EdgeTerrain:
 
     def __init__(self, terrain, map_box, models):
         self.terrain = terrain
+        self.water_m = terrain.water_m
+        self.coverage = terrain.coverage
         self.box = map_box.bounds
         x0, y0, x1, y1 = self.box
         pts = []
@@ -365,6 +367,21 @@ class EdgeTerrain:
 def ground(model, terrain, cell, water, level, step=GROUND_STEP, lines=None):
     """`lines`: (xs, ys) the grid must pass through - a map's border, so that
     no cell lies half inside the map and is left out."""
+    wet = prep(water) if water is not None and not water.is_empty else None
+    if wet:
+        for piece in osmcity.parts(water.intersection(cell)):
+            try:
+                m = trimesh.creation.extrude_polygon(piece, 0.05)
+            except (ValueError, IndexError):
+                continue
+            m.apply_translation([0, 0, level - 0.05])
+            model.add("far_water", WATER, to_godot(m))
+    # The visual horizon can extend beyond the measured land grid. Keep
+    # water at its common level; omit land where no elevation is available.
+    if terrain and terrain.coverage is not None:
+        cell = cell.intersection(box(*terrain.coverage))
+        if cell.is_empty:
+            return
     x0, y0, x1, y1 = cell.bounds
     nx = max(1, int(math.ceil((x1 - x0) / step)))
     ny = max(1, int(math.ceil((y1 - y0) / step)))
@@ -388,14 +405,6 @@ def ground(model, terrain, cell, water, level, step=GROUND_STEP, lines=None):
             f += [(a, b, c), (a, c, d)]                    # counter-clockwise from above
     if f:
         model.add("far_ground", GROUND, trimesh.Trimesh(vertices=np.array(v), faces=np.array(f), process=False))
-    if wet:
-        for piece in osmcity.parts(water.intersection(cell)):
-            try:
-                m = trimesh.creation.extrude_polygon(piece, 0.05)
-            except (ValueError, IndexError):
-                continue
-            m.apply_translation([0, 0, level - 0.05])
-            model.add("far_water", WATER, to_godot(m))
 
 
 def user_heights(src, map_id):
@@ -550,7 +559,7 @@ def far_of_map(map_id, reach, fetch=False):
     heights, gone = user_heights(src, map_id)
     _area, placed, _parks, _streets = osmcity.load(ROOT / src["osm"], src["lat"], src["lon"], 0, ext, heights, whole=True)
     placed = placed + list(osmcity.load.foreign)
-    terrain = Terrain(ROOT / src["terrain"]) if src.get("terrain") else None
+    terrain = Terrain(ROOT / src["terrain"], src["lat"], src["lon"]) if src.get("terrain") else None
     models = [m for m in (ROOT / "godot" / "city" / f"{map_id}.glb", ROOT / "godot" / "city" / f"{map_id}_collision.glb")
               if m.exists()]
     edge = None
@@ -564,7 +573,7 @@ def far_of_map(map_id, reach, fetch=False):
     wet = water is not None and not water.is_empty
     level = WATER_Y
     if wet and terrain:
-        level = min(terrain._raw(*c) for g in osmcity.parts(water) for c in g.exterior.coords) + WATER_Y
+        level = terrain.water_m if terrain.water_m is not None else min(terrain._raw(*c) for g in osmcity.parts(water) for c in g.exterior.coords) + WATER_Y
     if fetch:
         download(src, ext)
     more, open_ground = far_data(src, proj, ext, placed, heights)
@@ -646,13 +655,13 @@ def main():
     heights, gone = user_heights(src, world["source"])
     _area, placed, _parks, _streets = osmcity.load(ROOT / src["osm"], src["lat"], src["lon"], 0, ext, heights, whole=True)
     placed = placed + list(osmcity.load.foreign)
-    terrain = Terrain(ROOT / src["terrain"]) if src.get("terrain") else None
+    terrain = Terrain(ROOT / src["terrain"], src["lat"], src["lon"]) if src.get("terrain") else None
     proj = osmcity.project(src["lat"], src["lon"])
     osm = json.loads((ROOT / src["osm"]).read_text())
     water = osmcity.water_polygon(osm, proj, box(*ext))
     level = WATER_Y
     if water is not None and not water.is_empty and terrain:
-        level = min(terrain._raw(*c) for g in osmcity.parts(water) for c in g.exterior.coords) + WATER_Y
+        level = terrain.water_m if terrain.water_m is not None else min(terrain._raw(*c) for g in osmcity.parts(water) for c in g.exterior.coords) + WATER_Y
 
     def base_of(poly):
         if not terrain:

@@ -31,6 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import osmcity  # noqa: E402
+from elevation import grid_path  # noqa: E402
 
 U = osmcity.UNITS_PER_M
 PX_PER_M = 100             # facade texture resolution for your photos
@@ -65,7 +66,9 @@ def buildings(map_id):
     until buildings_user.json changes: the MCP server picks repeatedly)."""
     c = config(map_id)
     user = user_dir(map_id) / "buildings_user.json"
-    stamp = (map_id, user.stat().st_mtime if user.exists() else 0)
+    terrain_file = grid_path(ROOT / c["terrain"]) if c.get("terrain") else None
+    stamp = (map_id, user.stat().st_mtime if user.exists() else 0,
+             terrain_file.stat().st_mtime_ns if terrain_file else 0)
     if stamp in _cache:
         return _cache[stamp]
     heights = {k: v["height"] for k, v in read_json(user).items() if not k.startswith("_") and v.get("height")}
@@ -74,7 +77,7 @@ def buildings(map_id):
     terrain = None
     if c.get("terrain"):
         from osm2gltf import Terrain
-        terrain = Terrain(ROOT / c["terrain"])
+        terrain = Terrain(ROOT / c["terrain"], c["lat"], c["lon"])
     _cache[stamp] = (bl, terrain)
     return bl, terrain
 
@@ -202,16 +205,9 @@ def rebuild(map_id):
     subprocess.run(cmd, check=True, cwd=ROOT)
     out = ROOT / c["out"]
     if not c.get("tile"):
-        # the city round a map of its own (far_view.py): made again when the
-        # map data, the far file or the hand-set heights are newer than it
-        far = out.with_name(out.stem + "_far_ring.glb")
-        osm = ROOT / c["osm"]
-        newer = [f for f in (osm, osm.with_name(osm.stem + "_far.json"), d / "buildings_user.json",
-                             ROOT / "tools" / "map" / "far_view.py")
-                 if f.exists() and far.exists() and f.stat().st_mtime > far.stat().st_mtime]
-        if newer or not far.exists():
-            subprocess.run([sys.executable, str(ROOT / "tools" / "map" / "far_view.py"), "--map", map_id],
-                           check=True, cwd=ROOT)
+        # The far ground must meet the newly generated ground along every edge.
+        subprocess.run([sys.executable, str(ROOT / "tools" / "map" / "far_view.py"), "--map", map_id],
+                       check=True, cwd=ROOT)
     # the new glb's textures: imported compressed for the GPU (texture_imports.py)
     glbs = [g for g in (out, out.with_name(out.stem + "_collision.glb")) if g.exists()]
     # the navigation mesh the game baked from the old scene and kept (a tile's

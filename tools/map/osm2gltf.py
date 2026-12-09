@@ -30,6 +30,7 @@ from shapely.prepared import prep
 sys.path.insert(0, str(Path(__file__).parent))
 import osmcity  # noqa: E402
 import lit_windows  # noqa: E402
+from elevation import ElevationGrid  # noqa: E402
 
 U = osmcity.UNITS_PER_M
 GEN_W_M, GEN_H_M = 6.0, 6.4      # procedural facade tile: 2 bays x 2 storeys
@@ -52,14 +53,8 @@ LAMP_MIN_WALK_M2 = 40.0        # sidewalk scraps smaller than this get no lamp
 RAMP_M = 0.35               # collision ramp width replacing the curb step
 
 
-class Terrain:
+class Terrain(ElevationGrid):
     """Ground height grid from tools/map/terrain.py (metric x east, y north)."""
-
-    def __init__(self, path):
-        t = json.loads(Path(path).read_text())
-        self.x0, self.y0, self.step = t["x0"], t["y0"], t["step"]
-        self.nx, self.ny = t["nx"], t["ny"]
-        self.h = np.asarray(t["h"], float).reshape(self.ny, self.nx)
 
     PLATFORM_BLEND = 30.0   # metres over which a flat platform meets the natural ground
     PAD_CELL = 10.0
@@ -269,13 +264,7 @@ class Terrain:
         return float(np.mean([self(ax + (bx - ax) * f, ay + (by - ay) * f) for f in (0.25, 0.5, 0.75)]))
 
     def _raw(self, x, y):
-        fx = min(max((x - self.x0) / self.step, 0.0), self.nx - 1.001)
-        fy = min(max((y - self.y0) / self.step, 0.0), self.ny - 1.001)
-        i, j = int(fx), int(fy)
-        a, b = fx - i, fy - j
-        h = self.h
-        return float(h[j, i] * (1 - a) * (1 - b) + h[j, i + 1] * a * (1 - b)
-                     + h[j + 1, i] * (1 - a) * b + h[j + 1, i + 1] * a * b)
+        return self.sample(x, y)
 
     def lowest(self, geom):
         """Lowest ground under a footprint (its ring vertices and centre)."""
@@ -1171,7 +1160,7 @@ def main():
     ap.add_argument("--out", type=Path, required=True, help="output .glb")
     args = ap.parse_args()
     global TERRAIN
-    TERRAIN = Terrain(args.terrain) if args.terrain else None
+    TERRAIN = Terrain(args.terrain, args.lat, args.lon) if args.terrain else None
 
     heights, models, films, fits = {}, {}, {}, {}
     if args.user and args.user.exists():
@@ -1854,6 +1843,8 @@ def main():
                   pbr("asphalt@worn", tint=(104, 102, 97), tint_strength=0.9)]
     patches = [[], []]
     inside = asphalt_area.buffer(-0.25, join_style=2)
+    if not inside.is_valid:
+        inside = inside.buffer(0)
     for k, _, ln in roads:
         if k not in VEHICLE_ROADS or ln.length < 12.0:
             continue
@@ -2024,7 +2015,7 @@ def main():
     if water is not None and not water.is_empty:
         images.setdefault("water", Image.new("RGB", (8, 8), (40, 70, 80)))
         shore_ground = min(ground(*c) for g in parts_of(water) for c in g.exterior.coords)
-        water_level = shore_ground + WATER_Y
+        water_level = TERRAIN.water_m if TERRAIN and TERRAIN.water_m is not None else shore_ground + WATER_Y
         for piece in parts_of(water):
             batch.polygon("water", piece, water_level, 20.0, absolute=True)
             ring = orient(piece, -1.0).exterior            # clockwise: the water is on the right
@@ -2327,8 +2318,11 @@ def main():
             props.append({"type": p["type"], "pos": [p["x"], round(float(gy), 3) + 0.15, p["z"]],
                           "yaw": math.radians(p.get("yaw", 0.0))})
             continue
-        if not area.contains(Point(p["x"], -p["z"])):
-            continue                     # one edits file serves several maps of a city: not on this one
+        # An explicit height also places boats and docks on the water;
+        # ground-relative props need land, all props must stay within this map.
+        placement_area = map_box if "y" in p else area
+        if not placement_area.contains(Point(p["x"], -p["z"])):
+            continue
         r = _model_radius(p["model"], p.get("parts")) * float(p.get("scale", 1.0))
         under = next(((sx, sz, sr, sy) for sx, sz, sr, sy in reversed(standing)
                       if math.hypot(p["x"] - sx, p["z"] - sz) < sr * 0.9), None) if p.get("y_offset") else None

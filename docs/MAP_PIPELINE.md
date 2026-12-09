@@ -12,7 +12,7 @@ recipe is in [AGENTS.md](../AGENTS.md#importing-a-new-city).
 OpenStreetMap ──► osm.json ──┐
 Mapillary photos ──► facades.json ──┤
 Wikimedia Commons ──► facades_commons.json ──┼──► osm2gltf.py ──► godot/city/<map>.glb
-Copernicus DEM ──► terrain.json ──┤                 + .props.json .roads.json
+City elevation grid / DEM ──► terrain.json ──┤                 + .props.json .roads.json
 your photos / heights / models ──► user/ ──┘                 + .spawn.json .landmarks.json
 ```
 
@@ -48,7 +48,7 @@ Every map has `maps/<map>/build.json` with the export settings, e.g.:
 {"osm": "maps/gasometro/data/osm.json", "lat": -30.0341, "lon": -51.2411,
  "bounds": [-150, -200, 250, 200],
  "facades": ["maps/gasometro/facades/facades_clean.json", "maps/gasometro/facades/facades_commons_clean.json"],
- "terrain": "maps/gasometro/data/terrain.json", "textures": "maps/gasometro/out/gasometro_tex",
+ "terrain": "maps/terrain/porto_alegre.json", "textures": "maps/gasometro/out/gasometro_tex",
  "start": [-40, -20], "out": "godot/city/gasometro.glb"}
 ```
 
@@ -103,6 +103,71 @@ tools/.venv/bin/python tools/map/overture_buildings.py maps/<map>/data/osm.json 
 # ground heights (Copernicus GLO-30, bare-earth estimate)
 tools/.venv/bin/python tools/map/terrain.py --lat .. --lon .. --bounds .. --out maps/<map>/data/terrain.json
 ```
+
+### Shared Porto Alegre elevation
+
+`maps/terrain/porto_alegre.json` is the authoritative ground grid for the
+Porto Alegre phases, maps and world tiles within its coverage. `terrain` in
+each `build.json` points to it. The former per-map terrain paths are small
+compatibility links, so existing local tile settings resolve to the same
+grid. Other cities can keep their existing local grids.
+
+The `city-invaders.elevation/1` schema extends the pipeline's metre grid:
+
+- `frame`: `lat`, `lon`, `axes: "east_north"`, `units: "metres"`.
+- `x0`, `y0`, `step`, `nx`, `ny`: origin, spacing and dimensions. `h` holds
+  floating-point metre heights, rows from south to north, columns west to east.
+- `vertical`: a common `offset_m`, `water_m` and `datum`. The current datum
+  is the game's local height reference, not a certified survey datum.
+
+The coverage is the central Porto Alegre region (roughly 11 by 14 km),
+not the whole municipality. Coverage is checked rather than extending the
+border height silently. Missing data must be supplied before extending the
+playable area beyond it. Ten-metre sampling is not a claim of survey accuracy.
+
+`elevation.py` transforms each map's east/north coordinates through latitude
+and longitude before sampling the shared grid. Crops keep source cells
+intact; they do not renormalise heights or resample into another lattice.
+A map at a different origin therefore gets the same raw elevation at the
+same geographic point. Water uses the common `water_m` instead of the
+minimum shoreline height of each individual map. Its common -1.4 m game
+level preserves the existing boat and dock placements. Hand-placed props
+with absolute heights are kept inside the configured map bounds even over
+water, so the land filter does not discard boats or docks. Ground-relative
+props still require land. Street and landmark lot
+adjustments remain a separate build stage; they must also be checked at
+world tile boundaries. A heightfield represents ground only; bridge decks
+and underpasses still require separate geometry.
+
+`new_city.py` reuses a shared grid when a new phase and its horizon fit its
+coverage, including imports from local OSM files. `tiles.py` inherits the
+source map's terrain path. Rebuild **all installed consumers**, including
+locally generated world tiles, after editing the shared heights:
+
+```bash
+tools/.venv/bin/python tools/map/rebuild_elevation.py --list
+tools/.venv/bin/python tools/map/rebuild_elevation.py
+tools/.venv/bin/python tools/bench/test_elevation.py
+godot --headless --path godot --import
+```
+
+When testing several maps, open a fresh test game for each and confirm
+`eval expr="main.map_id"`: `start_solo` keeps an existing player's map.
+For a cold streamed tile, wait for navigation and a successful ground ray
+before placing the player down on it; otherwise a test teleport can fall
+while its collision is still loading.
+
+Rebuild regenerates ground, collision, roads, prop bases, building bases,
+spawn points and far ground together, and invalidates the old navigation
+cache. Explicit absolute `y` values in user props remain intentional and
+need inspection when the ground changes; ground-relative props follow the
+new terrain. User editor files are never rewritten by this operation.
+The game continues to load generated GLBs and JSON scene metadata; the
+city height grid is not queried per frame and the ground tessellation
+budget is unchanged.
+
+The initial rollout and the in-game checks are recorded in
+[the shared elevation report](reports/2026-12-09-shared-elevation.json).
 
 ## 3. Facades
 
