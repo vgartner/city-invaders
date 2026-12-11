@@ -31,6 +31,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import osmcity  # noqa: E402
 import lit_windows  # noqa: E402
 from elevation import ElevationGrid  # noqa: E402
+import road_structures  # noqa: E402
 
 U = osmcity.UNITS_PER_M
 GEN_W_M, GEN_H_M = 6.0, 6.4      # procedural facade tile: 2 bays x 2 storeys
@@ -97,6 +98,11 @@ class Terrain(ElevationGrid):
         return float(np.median(hs)) if hs else None
 
     def __call__(self, x, y):
+        h = self._ground(x, y)
+        structures = getattr(self, "structures", None)
+        return structures.ground_height(x, y, h) if structures else h
+
+    def _ground(self, x, y):
         h = self._raw(x, y)
         best_w, best_h = 0.0, h
         for k in getattr(self, "cells", {}).get((int(math.floor(x / self.PAD_CELL)), int(math.floor(y / self.PAD_CELL))), ()):
@@ -319,12 +325,13 @@ class Batch:
     def polygon(self, key, poly, height, tile_m, absolute=False, cell=None):
         """Up-facing polygon with holes (earcut). Ground-relative polygons are
         tessellated so they follow the terrain."""
-        if TERRAIN and not absolute:
-            c = cell or TESSELLATE_M
+        if (TERRAIN and not absolute) or callable(height):
+            road = key.split('@')[0] in {"asphalt", "paving", "paving_slabs", "sidewalk", "collision", "paint_white", "paint_yellow"}
+            c = cell or (2.0 if road or callable(height) else TESSELLATE_M)
             minx, miny, maxx, maxy = poly.bounds
             if maxx - minx > c or maxy - miny > c:
                 for piece in _grid_pieces(poly, c):
-                    self._polygon(key, piece, height, tile_m, False)
+                    self._polygon(key, piece, height, tile_m, absolute)
                 return
         self._polygon(key, poly, height, tile_m, absolute)
 
@@ -337,7 +344,7 @@ class Batch:
         ends = np.cumsum([len(r) for r in rings]).astype(np.uint32)
         tris = earcut.triangulate_float64(verts, ends).reshape(-1, 3)
         base = len(self.v[key])
-        self.v[key] += [to_godot(x, y, height, absolute) for x, y in verts]
+        self.v[key] += [to_godot(x, y, height(x,y) if callable(height) else height, absolute) for x, y in verts]
         self.uv[key] += [(x / tile_m, y / tile_m) for x, y in verts]
         for t in tris:
             a, b, c = verts[t[0]], verts[t[1]], verts[t[2]]
@@ -418,14 +425,14 @@ def _leisure_models(osm, proj, area, assets, models=None):
     return out
 
 
-def _road_lines(osm_path, lat, lon, cars_only=False, ranked=False):
+def _road_lines(osm_path, lat, lon, cars_only=False, ranked=False, exclude=()):
     """The centre lines of the streets cars and pedestrians use (for the terrain's street profiles)."""
     proj = osmcity.project(lat, lon)
     out = []
     for el in json.loads(Path(osm_path).read_text())["elements"]:
         t = el.get("tags", {})
         kinds = (VEHICLE_ROADS - {"service"}) if cars_only else VEHICLE_ROADS | PEDESTRIAN_ROADS | {"service"}
-        if el["type"] == "way" and t.get("highway") in kinds \
+        if el["type"] == "way" and el["id"] not in exclude and t.get("highway") in kinds \
                 and len(el.get("geometry", [])) >= 2 and t.get("area") != "yes":
             ln = LineString([proj(p["lat"], p["lon"]) for p in el["geometry"]])
             out.append((ln, 2 if t["highway"] in VEHICLE_ROADS - {"service"} else 1 if t["highway"] == "service" else 0)
@@ -864,6 +871,7 @@ PBR = {
     "sidewalk": ("PavingStones127", 3.5, 3.5),
     "curb": ("gen:kerb", 1.0, 1.0),                # a kerb block of stone, made here (_kerb_stone)
     "concrete_roof": ("Concrete034", 4.0, 4.0),
+    "bridge_concrete": ("Concrete034", 3.0, 3.0),
     "tile_roof": ("RoofingTiles013A", 3.0, 3.0),
     "plaster": ("PaintedPlaster017", 3.0, 3.0),
     "grass": ("Grass004", 2.5, 2.5),
@@ -1159,6 +1167,8 @@ def main():
                     help="traffic keeps inside the outermost road loop of the map (no car route runs into the border)")
     ap.add_argument("--out", type=Path, required=True, help="output .glb")
     args = ap.parse_args()
+    structure_cfg = road_structures.settings(args.terrain)
+    raised_ids = {v["way"] for v in structure_cfg}
     global TERRAIN
     TERRAIN = Terrain(args.terrain, args.lat, args.lon) if args.terrain else None
 
@@ -1214,7 +1224,7 @@ def main():
             level = next((lv for ap, lv in aprons if ap.intersects(area_poly)), None)
             flat.append((area_poly, level) if level is not None else area_poly)
         TERRAIN.add_platforms(flat)
-        TERRAIN.add_roads(_road_lines(args.osm, args.lat, args.lon, ranked=True),
+        TERRAIN.add_roads(_road_lines(args.osm, args.lat, args.lon, ranked=True, exclude=raised_ids),
                           box(*(args.bounds or (-args.half, -args.half, args.half, args.half))))
         import os
         for probe in filter(None, os.environ.get("TERRAIN_PROBE", "").split(";")):
@@ -1227,6 +1237,9 @@ def main():
             real[k] = dict(r, file=str((fpath.parent / r["file"]).resolve()))
     proj = osmcity.project(args.lat, args.lon)
     osm = json.loads(Path(args.osm).read_text())["elements"]
+    structures = road_structures.Structures(structure_cfg, osm, proj, TERRAIN._ground if TERRAIN else ground)
+    if TERRAIN:
+        TERRAIN.structures = structures
     # a generated building stops at the kerb: OSM footprints a little off the
     # street line (or a street a little off its own) must not reach into the
     # lanes. Hand-made models keep their footprint.
@@ -1921,7 +1934,7 @@ def main():
         batch.polygon(sw_key, part, CURB_M, tile("sidewalk")[0])
         ring = orient(part, 1.0).exterior
         if TERRAIN:
-            ring = ring.segmentize(TESSELLATE_M)
+            ring = ring.segmentize(2.0)
         cs = list(ring.coords)
         run = 0.0                     # metres along the ring: the blocks' joints go on from piece to piece
         # the kerb top's inner edge, point by point: at a corner both pieces
@@ -2173,6 +2186,8 @@ def main():
     print(f"road markings: {n_marks} pieces, {n_cross} crossings, {n_plain} one-way streets of one lane without a line, "
           f"{n_bands} bands across the slab streets")
 
+    road_structures.emit(structures, batch, pbr("asphalt@bridge"), pbr("bridge_concrete"), map_box, _grid_pieces)
+
     # the city round the map is not made here: a tile has its neighbours, a
     # map of its own the far view (far_view.py --map, run by building_photo.py
     # rebuild). What an older build left is taken away.
@@ -2267,7 +2282,7 @@ def main():
                     for p, h, _t in foreign]}))
 
     # ---- road graph for traffic ---------------------------------------------
-    graph = _road_graph([(one, ln) for k, one, ln in traffic_roads if k in VEHICLE_ROADS], area, inset=0.0 if args.tile else 4.0)
+    graph = _road_graph([(one, ln) for k, one, ln in traffic_roads if k in VEHICLE_ROADS], area, inset=0.0 if args.tile else 4.0, structures=structures)
     graph["crossings"] = zebras
     # named streets for the street-name label and the GPS map: [name, [[x, z], ...]]
     graph["streets"] = []
@@ -2592,7 +2607,7 @@ def _export(batch, images, normals, roughs, path):
     scene.export(path)
 
 
-def _road_graph(vehicle, area, inset=4.0):
+def _road_graph(vehicle, area, inset=4.0, structures=None):
     """Vehicle roads split at junctions: nodes and edges (Godot x/z) with
     the one-way flag, clipped to the playable area - `inset` metres inside
     it; a tile's streets run to its very edge (inset 0), where the
@@ -2601,6 +2616,7 @@ def _road_graph(vehicle, area, inset=4.0):
     lines = []
     turned = 0
     for one, ln in vehicle:
+        deck = structures.for_line(ln) if structures else None
         clipped = ln.intersection(inner)
         for part in getattr(clipped, "geoms", [clipped]):
             if part.geom_type == "LineString" and part.length > 3:
@@ -2610,32 +2626,35 @@ def _road_graph(vehicle, area, inset=4.0):
                 if ln.project(Point(cs[0])) > ln.project(Point(cs[-1])):
                     cs.reverse()
                     turned += 1
-                lines.append((one, cs))
+                lines.append((one, cs, deck))
     key = lambda c: (round(c[0] * 2) / 2, round(c[1] * 2) / 2)
     count = defaultdict(int)
-    for _, cs in lines:
+    for _, cs, _deck in lines:
         for c in {key(c) for c in cs}:
             count[c] += 1
     nodes, edges = {}, []
 
-    def node_id(c):
-        k = key(c)
+    def node_id(c, h):
+        k = (*key(c), round(h*2)/2)
         if k not in nodes:
             nodes[k] = len(nodes)
         return nodes[k]
 
-    for one, cs in lines:
+    for one, cs, deck in lines:
         start = 0
         for i in range(1, len(cs)):
             if i == len(cs) - 1 or count[key(cs[i])] > 1:
                 seg = cs[start:i + 1]
                 if len(seg) >= 2:
-                    edges.append({"a": node_id(seg[0]), "b": node_id(seg[-1]), "oneway": one,
-                                  "pts": [[round(x, 2), round(-y, 2), round(ground(x, y), 2)] for x, y in seg]})
+                    line = LineString(seg).segmentize(2.0)
+                    height = lambda x,y: structures.height(deck,x,y,ground) if structures else ground(x,y)
+                    edges.append({"a": node_id(seg[0], height(*seg[0])), "b": node_id(seg[-1], height(*seg[-1])), "oneway": one,
+                                  "pts": [[round(x, 2), round(-y, 2), round(height(x, y), 2)] for x, y in line.coords],
+                                  **({"structure": deck.id} if deck is not None else {})})
                 start = i
     node_xz = [None] * len(nodes)
-    for (x, y), i in nodes.items():
-        node_xz[i] = [x, -y]
+    for (x, y, height), i in nodes.items():
+        node_xz[i] = [x, -y, height]
     print(f"road graph: {len(node_xz)} nodes, {len(edges)} edges"
           + (f", {turned} pieces turned back to their street's direction" if turned else ""))
     return {"nodes": node_xz, "edges": edges}
@@ -2770,7 +2789,7 @@ def _street_props(osm, proj, area, footprint, sidewalks, parks, asphalt_area, pe
     inside = prep(area.buffer(-1))
     blocked = prep(footprint.buffer(0.5))
     # the newsstands OSM maps as buildings, first so nothing takes their spot;
-    # where OSM has them, turned to the street but not moved
+    # their map positions are preferred; the full roof still needs clearance
     on_walk = prep(sidewalks) if sidewalks is not None and not sidewalks.is_empty else None
     for x, y in kiosks:
         up = CURB_M if on_walk and on_walk.contains(Point(x, y)) else 0.0
@@ -2928,7 +2947,7 @@ def _street_props(osm, proj, area, footprint, sidewalks, parks, asphalt_area, pe
         for k in range(3):
             a = rng.uniform(0, math.tau)
             x, y = jp.x + math.cos(a) * 6, jp.y + math.sin(a) * 6
-            if asphalt_area.buffer(-0.8).contains(Point(x, y)):
+            if sidewalks.covers(Point(x, y).buffer(1.2)) and clear_of_lanes(x, y):
                 add("barrier", x, y, up=0.0, r=1.2)
     # parks: benches, shrubs, ferns, weeds
     for park in parks:
@@ -3033,21 +3052,26 @@ def _street_props(osm, proj, area, footprint, sidewalks, parks, asphalt_area, pe
     targets = {"street": unary_union([ln for _, ln in vehicle]) if vehicle else None,
                "walk": unary_union(walk_lines) if walk_lines else None}
     faced = 0
+    unsafe = []
+    placement = unary_union([sidewalks, pedestrian])
     for pr in props:
         rule = FACES.get(pr["type"] + (":" + pr["stall"] if pr.get("stall") else "")) or FACES.get(pr["type"])
         if not rule:
             continue
         x, y = pr["pos"][0], -pr["pos"][2]
         if pr.pop("osm", False):
-            rule = {"front": rule.get("front", "+z"), "towards": "street"}
-        x, y, yaw = _face(rule, x, y, targets.get(rule.get("towards", "street")), asphalt_area, on_road, blocked)
+            rule = {**rule, "towards": "street"}
+        x, y, yaw = _face(rule, x, y, targets.get(rule.get("towards", "street")), asphalt_area, on_road, blocked, placement)
         if yaw is None:
+            if rule.get("footprint"):
+                unsafe.append(id(pr))
             continue
         pr["pos"][1] = float(pr["pos"][1] - ground(pr["pos"][0], -pr["pos"][2]) + ground(x, y))   # same height above the ground
         pr["pos"][0], pr["pos"][2] = float(x), float(-y)
         pr["yaw"] = float(yaw)
         faced += 1
-    print(f"street furniture turned to its street or walk: {faced}")
+    props = [p for p in props if id(p) not in unsafe]
+    print(f"street furniture turned to its street or walk: {faced}; no safe footprint: {len(unsafe)}")
     # streets no kerb lamp reaches - pedestrian streets and squares have no
     # raised walk, wide avenues a dark middle - get lamps along their line,
     # left and right in turn. Last of all, so nothing else moves for them
@@ -3124,7 +3148,7 @@ def _load_faces():
 FACES = _load_faces()
 
 
-def _face(rule, x, y, target, asphalt, on_road, blocked):
+def _face(rule, x, y, target, asphalt, on_road, blocked, allowed=None):
     """A model's position and yaw with its front (rule "front": +z, -z, +x, -x
     in the model) towards the nearest point of `target`, at least rule "gap"
     metres off the asphalt. (x, y) metric; yaw for Godot. None: no target."""
@@ -3132,6 +3156,23 @@ def _face(rule, x, y, target, asphalt, on_road, blocked):
     if target is None or target.is_empty:
         return x, y, None
     pt = Point(x, y)
+    if rule.get("footprint") and allowed is not None:
+        lo_x, lo_z, hi_x, hi_z = rule["footprint"]
+        safe = prep(allowed)
+        forbidden = prep(asphalt.buffer(.25))
+        for radius in np.arange(0, 25, .75):
+            for angle in np.linspace(0, math.tau, 24, endpoint=False) if radius else [0]:
+                p = Point(x+radius*math.cos(angle), y+radius*math.sin(angle))
+                q = nearest_points(target,p)[0]
+                dx,dz = q.x-p.x, -(q.y-p.y)
+                if math.hypot(dx,dz)<.05:continue
+                yaw = math.atan2(-dx,-dz) if rule.get("front")=="-z" else math.atan2(dx,dz)
+                c,sn = math.cos(yaw),math.sin(yaw)
+                footprint = Polygon([(p.x+lx*c+lz*sn,p.y+lx*sn-lz*c)
+                                     for lx,lz in ((lo_x,lo_z),(hi_x,lo_z),(hi_x,hi_z),(lo_x,hi_z))]).buffer(.15)
+                if safe.covers(footprint) and not forbidden.intersects(footprint):
+                    return p.x,p.y,yaw
+        return x,y,None
     gap = float(rule.get("gap", 0.0))
     edge = asphalt.boundary if asphalt is not None and not asphalt.is_empty else None
     if edge is not None and gap > 0:

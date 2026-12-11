@@ -770,14 +770,21 @@ func _follow_drive_out(car: Node3D) -> bool:
 func _road_entry(here: Vector3, fwd: Vector3) -> Dictionary:
 	var g: Dictionary = _main().road_graph
 	var best := {"edge": -1, "forward": true, "distance": INF}
+	var best_score := INF
 	for i in g.get("edges", []).size():
 		var e: Dictionary = g["edges"][i]
 		var pts: Array = e["pts"]
 		for k in range(1, pts.size()):
 			var a := Vector2(pts[k - 1][0], pts[k - 1][1])
 			var b := Vector2(pts[k][0], pts[k][1])
-			var d := Geometry2D.get_closest_point_to_segment(Vector2(here.x, here.z), a, b).distance_to(Vector2(here.x, here.z))
-			if d < best.distance:
+			var q := Geometry2D.get_closest_point_to_segment(Vector2(here.x, here.z), a, b)
+			var d := q.distance_to(Vector2(here.x, here.z))
+			var fraction: float = clampf((q-a).dot(b-a) / maxf((b-a).length_squared(), 0.000001), 0, 1)
+			var ay: float = float(pts[k-1][2]) if pts[k-1].size() > 2 else here.y
+			var by: float = float(pts[k][2]) if pts[k].size() > 2 else here.y
+			var score: float = d*d + pow(maxf(0.0, absf(here.y-lerpf(ay,by,fraction))-1.5), 2.0)
+			if score < best_score:
+				best_score = score
 				var along := Vector2(fwd.x, fwd.z).dot(b - a) >= 0.0
 				best = {"edge": i, "forward": true if e["oneway"] else along, "distance": d}
 	return best

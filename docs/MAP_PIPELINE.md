@@ -684,3 +684,40 @@ window. A generated city is made-up OSM data from `tools/map/gen_city.py`
 with buildings taller towards the centre, shops with names on some ground
 floors, a fuel station), built by `tools/map/new_city.py --osm-file` exactly like
 an imported town (flat ground, no photos).
+
+## Raised streets and local road clearance
+
+A city grid may have a sibling `<grid-stem>_roads.json`. Its `bridges`
+entries identify OSM ways and set `span_m`, `deck_rise_m` (deck top above
+local lower-street ground), `width_m`, `sidewalk_m`, `approach_m` and
+`stairs_m`. These are build constraints in metres, not changes to the
+city-wide height samples. `road_structures.py` keeps the bridge out of the
+ground-street smoothing, generates a separate deck and underpass, fills
+its approaches continuously and supplies pedestrian stairs and barriers.
+The lower carriageway keeps its original ground height. The initial
+registered crossing is the Otavio Rocha viaduct on Rua Duque de Caxias.
+
+The road graph samples height every 2 m. Its `nodes`, like edge `pts`, are
+`[x, z, height]`; readers still accept older `[x, z]` nodes. Nodes at the
+same plan position but different heights stay separate, including when
+world tiles join. The test driver's route admission and projection also
+consider the road's elevation while reporting horizontal lane deviation.
+Road and pavement surfaces use a 2 m tessellation; other ground keeps its
+6 m budget. A steep natural street is not automatically flattened merely
+because the street audit marks its grade above 14 percent.
+
+Street-furniture `faces.footprint` is `[min_x, min_z, max_x, max_z]` in model
+metres. The map builder tests the whole oriented footprint against paving
+and the carriageway, searches nearby for a safe position and leaves a
+generated piece out if none fits. OSM anchors retain this clearance rule.
+Random construction barriers belong beside traffic, not across its lanes.
+Authored user props remain intentional and are not relocated by this rule.
+
+```bash
+tools/.venv/bin/python tools/bench/test_road_levels.py
+godot --headless --path godot ../tools/bench/test_road_path.tscn
+```
+
+A rebuild refreshes texture compression settings in place, including with
+`--force`: existing texture UIDs, cache paths and dependencies must survive.
+Finish the rebuild before running the Godot import.

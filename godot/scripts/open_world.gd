@@ -1794,7 +1794,9 @@ func _streets_in(id: String, t: Dictionary) -> void:
 			var at := Vector2(n[0], n[1])
 			var found := -1
 			for k in known:                          # not the tile's own nodes just added
-				if absf(nodes[k][0] - at.x) < NODE_MATCH_M and absf(nodes[k][1] - at.y) < NODE_MATCH_M:
+				var previous: Array = nodes[k]
+				var same_level: bool = n.size() < 3 or previous.size() < 3 or absf(float(n[2]) - float(previous[2])) < 0.75
+				if same_level and absf(previous[0] - at.x) < NODE_MATCH_M and absf(previous[1] - at.y) < NODE_MATCH_M:
 					found = k
 					break
 			if found < 0:

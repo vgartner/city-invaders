@@ -36,6 +36,12 @@ func _ready() -> void:
 	target = RoadPath.ahead(degenerate, RoadPath.project(degenerate, Vector3.ZERO), 5)
 	expect(target.is_finite() and is_equal_approx(target.x, 5.0), "Duplicate OSM points must remain finite")
 
+	var crossing := PackedVector3Array([Vector3(-10, 9, 0), Vector3(10, 9, 0), Vector3(10, 0, 10), Vector3(0, 0, 10), Vector3(0, 0, -10)])
+	projection = RoadPath.project(crossing, Vector3(0, 0.5, 0))
+	expect(int(projection.segment) == 3, "A lower road must not project onto the bridge above it")
+	projection = RoadPath.project(crossing, Vector3(0, 9.5, 0))
+	expect(int(projection.segment) == 0, "A bridge route must keep its upper road level")
+
 	var steer := 0.0
 	var mean := 0.0
 	for i in 180:
@@ -67,6 +73,10 @@ func _ready() -> void:
 	bot._road_follow(1, true)
 	bot._road_next()
 	expect(bot._path.size() == 2, "A map-edge dead end retains its path for controlled braking")
+	var old_edges: Array = road_graph["edges"]
+	road_graph["edges"] = [{"oneway": true, "pts": [[-10, 0, 9], [10, 0, 9]]}, {"oneway": true, "pts": [[0, -10, 0], [0, 10, 0]]}]
+	expect(int(bot._road_entry(Vector3(0, 0.5, 0), Vector3.FORWARD).edge) == 1, "Joining traffic must select the lower street below a bridge")
+	road_graph["edges"] = old_edges
 	car.position = Vector3(500, 0, 500)
 	bot._drive_left = 10.0
 	bot._road_start(car.position)

@@ -1,0 +1,615 @@
+{
+  "date": "2026-12-11",
+  "baseline": "b851096",
+  "changes": [
+    "Separate registered bridge decks, approaches, stairs and the ground below them.",
+    "Keep road nodes and driving projection on their correct elevation level.",
+    "Sample road geometry and routing heights at 2 m; preserve the city elevation samples.",
+    "Keep the full generated newsstand footprint clear of vehicle lanes; move generated barriers beside traffic.",
+    "Preserve texture import identity and dependencies during map rebuilds."
+  ],
+  "regressions": {
+    "elevation_python": 9,
+    "road_levels_python": 11,
+    "road_path_godot_failures": 0,
+    "world_road_node_matches": {
+      "pairs": 25,
+      "max_height_gap_m": 0.0
+    }
+  },
+  "native": {
+    "test_port": 24703,
+    "maps": {
+      "centro": {
+        "before": {
+          "dent": 5,
+          "steep": 98,
+          "step": 9,
+          "tilt": 10
+        },
+        "after": {
+          "steep": 74,
+          "step": 1,
+          "tilt": 7
+        },
+        "metres_after": 5372,
+        "runtime_errors": [],
+        "autoplay_s": 30,
+        "actions": {
+          "containers": 0,
+          "drives": 0,
+          "grenades": 0,
+          "pickups": 0,
+          "reloads": 0,
+          "robots_shot": 1,
+          "shots": 5,
+          "trades": 0
+        },
+        "driving": {
+          "driven_s": 0.0,
+          "max_lane_distance_m": 0.0,
+          "off_lane_s": 0.0,
+          "planned_edges": 0,
+          "rejected_joins": 0
+        }
+      },
+      "poa": {
+        "before": {
+          "blocked": 2,
+          "dent": 3,
+          "hole": 1,
+          "steep": 34,
+          "step": 2,
+          "tilt": 2
+        },
+        "after": {
+          "dent": 1,
+          "steep": 35,
+          "step": 1,
+          "tilt": 3
+        },
+        "metres_after": 4444,
+        "runtime_errors": [],
+        "autoplay_s": 30,
+        "actions": {
+          "containers": 0,
+          "drives": 0,
+          "grenades": 0,
+          "pickups": 2,
+          "reloads": 0,
+          "robots_shot": 0,
+          "shots": 0,
+          "trades": 0
+        },
+        "driving": {
+          "driven_s": 0.0,
+          "max_lane_distance_m": 0.0,
+          "off_lane_s": 0.0,
+          "planned_edges": 0,
+          "rejected_joins": 0
+        }
+      },
+      "mercado": {
+        "before": {
+          "blocked": 9
+        },
+        "after": {
+          "hole": 1
+        },
+        "metres_after": 3406,
+        "runtime_errors": [],
+        "autoplay_s": 30,
+        "actions": {
+          "containers": 0,
+          "drives": 1,
+          "grenades": 0,
+          "pickups": 0,
+          "reloads": 0,
+          "robots_shot": 0,
+          "shots": 0,
+          "trades": 0
+        },
+        "driving": {
+          "driven_s": 15.2500000000003,
+          "max_lane_distance_m": 0.90002566576004,
+          "off_lane_s": 0.0,
+          "planned_edges": 2,
+          "rejected_joins": 0
+        }
+      },
+      "gasometro": {
+        "before": {
+          "dent": 1,
+          "steep": 69,
+          "step": 5,
+          "tilt": 9
+        },
+        "after": {
+          "dent": 4,
+          "steep": 72,
+          "step": 2,
+          "tilt": 12
+        },
+        "metres_after": 4386,
+        "runtime_errors": [],
+        "autoplay_s": 30,
+        "actions": {
+          "containers": 0,
+          "drives": 1,
+          "grenades": 0,
+          "pickups": 0,
+          "reloads": 0,
+          "robots_shot": 0,
+          "shots": 0,
+          "trades": 0
+        },
+        "driving": {
+          "driven_s": 19.1500000000002,
+          "max_lane_distance_m": 1.03871273994446,
+          "off_lane_s": 0.0,
+          "planned_edges": 1,
+          "rejected_joins": 0
+        }
+      }
+    },
+    "bridge": {
+      "upper_ray": {
+        "collider": "asphalt_bridge__c0_0",
+        "hit": true,
+        "normal": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "pos": [
+          103.0,
+          31.94,
+          401.5
+        ]
+      },
+      "lower_ray": {
+        "collider": "asphalt__c0_0",
+        "hit": true,
+        "normal": [
+          0.0,
+          1.0,
+          0.04
+        ],
+        "pos": [
+          103.0,
+          22.8,
+          401.5
+        ]
+      },
+      "upper_walk": [
+        [
+          59.86,
+          32.92,
+          393.37
+        ],
+        [
+          74.8,
+          32.28,
+          394.75
+        ],
+        [
+          89.16,
+          32.09,
+          395.86
+        ],
+        [
+          104.09,
+          32.08,
+          397.23
+        ],
+        [
+          118.18,
+          31.94,
+          398.64
+        ],
+        [
+          132.71,
+          32.03,
+          400.0
+        ],
+        [
+          147.4,
+          32.28,
+          401.35
+        ],
+        [
+          162.15,
+          32.69,
+          402.7
+        ]
+      ],
+      "lower_walk": [
+        [
+          103.0,
+          22.6,
+          365.0
+        ],
+        [
+          103.0,
+          22.88,
+          379.91
+        ],
+        [
+          102.98,
+          23.04,
+          394.82
+        ],
+        [
+          102.97,
+          22.35,
+          409.73
+        ],
+        [
+          102.97,
+          21.08,
+          424.49
+        ],
+        [
+          102.97,
+          19.82,
+          439.49
+        ],
+        [
+          102.97,
+          18.7,
+          454.5
+        ]
+      ],
+      "nav": {
+        "points": [
+          {
+            "at": [
+              103.0,
+              31.9,
+              401.5
+            ],
+            "navmesh_m": 0.41,
+            "path_end_m": 0.41,
+            "what": ""
+          },
+          {
+            "at": [
+              103.0,
+              22.8,
+              401.5
+            ],
+            "navmesh_m": 0.55,
+            "path_end_m": 0.55,
+            "what": ""
+          }
+        ]
+      },
+      "errors": {
+        "errors": []
+      }
+    },
+    "local_world_tiles": {
+      "tiles": [
+        {
+          "tile": "centro_world_0_0",
+          "floor": {
+            "collider": "asphalt__c0_0",
+            "hit": true,
+            "normal": [
+              -0.02,
+              1.0,
+              -0.06
+            ],
+            "pos": [
+              -269.05,
+              4.44,
+              87.76
+            ]
+          },
+          "walk_end": [
+            -269.05,
+            4.15,
+            82.84
+          ]
+        },
+        {
+          "tile": "centro_world_0_1",
+          "floor": {
+            "collider": "paving_slabs__c0_0",
+            "hit": true,
+            "normal": [
+              -0.01,
+              1.0,
+              0.0
+            ],
+            "pos": [
+              -227.95,
+              3.82,
+              43.59
+            ]
+          },
+          "walk_end": [
+            -228.13,
+            3.83,
+            38.88
+          ]
+        },
+        {
+          "tile": "centro_world_0_2",
+          "floor": {
+            "collider": "asphalt__c0_0",
+            "hit": true,
+            "normal": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "pos": [
+              -241.73,
+              2.66,
+              -175.78
+            ]
+          },
+          "walk_end": [
+            -241.73,
+            2.65,
+            -180.62
+          ]
+        },
+        {
+          "tile": "centro_world_1_0",
+          "floor": {
+            "collider": "asphalt__c0_0",
+            "hit": true,
+            "normal": [
+              -0.01,
+              1.0,
+              -0.02
+            ],
+            "pos": [
+              114.32,
+              13.8,
+              85.32
+            ]
+          },
+          "walk_end": [
+            114.04,
+            13.82,
+            86.26
+          ]
+        },
+        {
+          "tile": "centro_world_1_1",
+          "floor": {
+            "collider": "asphalt__c0_0",
+            "hit": true,
+            "normal": [
+              0.01,
+              1.0,
+              0.0
+            ],
+            "pos": [
+              22.93,
+              12.67,
+              70.19
+            ]
+          },
+          "walk_end": [
+            23.07,
+            12.82,
+            64.6
+          ]
+        },
+        {
+          "tile": "centro_world_1_2",
+          "floor": {
+            "collider": "asphalt__c0_0",
+            "hit": true,
+            "normal": [
+              0.0,
+              1.0,
+              0.01
+            ],
+            "pos": [
+              21.26,
+              2.92,
+              -176.71
+            ]
+          },
+          "walk_end": [
+            21.26,
+            2.96,
+            -181.54
+          ]
+        },
+        {
+          "tile": "centro_world_2_0",
+          "floor": {
+            "collider": "asphalt__c0_0",
+            "hit": true,
+            "normal": [
+              0.01,
+              1.0,
+              -0.04
+            ],
+            "pos": [
+              303.55,
+              18.02,
+              88.69
+            ]
+          },
+          "walk_end": [
+            303.55,
+            17.78,
+            83.86
+          ]
+        },
+        {
+          "tile": "centro_world_2_1",
+          "floor": {
+            "collider": "asphalt__c0_0",
+            "hit": true,
+            "normal": [
+              -0.03,
+              1.0,
+              0.0
+            ],
+            "pos": [
+              274.37,
+              13.72,
+              34.3
+            ]
+          },
+          "walk_end": [
+            274.37,
+            13.86,
+            30.16
+          ]
+        },
+        {
+          "tile": "centro_world_2_2",
+          "floor": {
+            "collider": "asphalt__c0_0",
+            "hit": true,
+            "normal": [
+              0.0,
+              1.0,
+              -0.01
+            ],
+            "pos": [
+              325.84,
+              3.81,
+              -175.84
+            ]
+          },
+          "walk_end": [
+            325.84,
+            3.75,
+            -180.76
+          ]
+        }
+      ],
+      "errors": {
+        "errors": []
+      }
+    },
+    "maua_seam": {
+      "rays": [
+        {
+          "hit": false
+        },
+        {
+          "collider": "asphalt_new__c0_0",
+          "hit": true,
+          "normal": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "pos": [
+            -25.84,
+            2.66,
+            -376.11
+          ]
+        },
+        {
+          "collider": "asphalt__c0_0",
+          "hit": true,
+          "normal": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "pos": [
+            -25.88,
+            2.66,
+            -376.11
+          ]
+        },
+        {
+          "collider": "asphalt_new__c0_0",
+          "hit": true,
+          "normal": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "pos": [
+            -25.86,
+            2.66,
+            -376.09
+          ]
+        },
+        {
+          "collider": "asphalt__c0_0",
+          "hit": true,
+          "normal": [
+            0.0,
+            1.0,
+            0.0
+          ],
+          "pos": [
+            -25.86,
+            2.66,
+            -376.13
+          ]
+        }
+      ],
+      "audit": {
+        "edges": 55,
+        "findings": [
+          {
+            "edge": 35,
+            "kind": "hole",
+            "pos": [
+              -25.86,
+              0.0,
+              -376.11
+            ],
+            "signed": 0.0,
+            "size": 0.0,
+            "street": "Avenida Mau\u00e1",
+            "what": ""
+          }
+        ],
+        "metres": 3406,
+        "totals": {
+          "hole": 1
+        }
+      },
+      "walk": [
+        -39.51,
+        2.66,
+        -373.09
+      ],
+      "errors": {
+        "errors": []
+      }
+    }
+  },
+  "geometry": {
+    "centro": {
+      "triangles_before": 337746,
+      "triangles_after": 482785
+    },
+    "poa": {
+      "triangles_before": 156376,
+      "triangles_after": 241850
+    },
+    "mercado": {
+      "triangles_before": 129033,
+      "triangles_after": 204755
+    },
+    "gasometro": {
+      "triangles_before": 236201,
+      "triangles_after": 334672
+    }
+  },
+  "notes": [
+    "Street audit thresholds are unchanged (2 m requested step); denser graph segments change exact sample positions, so before/after counts are screening results rather than identical-point measurements.",
+    "Residual steep and cross-slope findings are retained for review; natural hills were not flattened to pass thresholds.",
+    "The Maua seam misses one exact ray, while four rays 2 cm away hit asphalt at the same height and a player crosses without falling.",
+    "This is functional testing, not a comparable FPS benchmark: the owner game remained open. Road tessellation increases static geometry; per-map triangle budgets are reported.",
+    "Short autoplay exercises do not replace a long soak test."
+  ]
+}

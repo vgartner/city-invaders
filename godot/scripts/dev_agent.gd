@@ -791,7 +791,7 @@ func _street_ray(space: PhysicsDirectSpaceState3D, at: Vector3, y0: float) -> Di
 	var q := PhysicsRayQueryParameters3D.create(Vector3(at.x, y0 + 6.0, at.z), Vector3(at.x, y0 - 6.0, at.z), 1)
 	var ex := []
 	var out := {}
-	for i in 6:
+	for i in 32:
 		q.exclude = ex
 		var hit := space.intersect_ray(q)
 		if hit.is_empty():

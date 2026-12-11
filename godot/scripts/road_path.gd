@@ -13,6 +13,7 @@ static func turn_angle(forward: Vector3, to: Vector3) -> float:
 
 static func project(path: PackedVector3Array, here: Vector3, start := 0, segments := 0) -> Dictionary:
 	var best := {"segment": 0, "point": here, "distance": INF}
+	var best_score := INF
 	var end := path.size() - 1 if segments == 0 else mini(path.size() - 1, start + segments)
 	for i in range(maxi(0, start), end):
 		var a := flat(path[i])
@@ -21,7 +22,9 @@ static func project(path: PackedVector3Array, here: Vector3, start := 0, segment
 		var t := clampf((flat(here) - a).dot(line) / maxf(line.length_squared(), 0.000001), 0, 1)
 		var point := path[i].lerp(path[i + 1], t)
 		var distance := flat(here - point).length()
-		if distance < best.distance:
+		var score: float = distance * distance + pow(maxf(0.0, absf(here.y - point.y) - 1.5), 2.0)
+		if score < best_score:
+			best_score = score
 			best = {"segment": i, "point": point, "distance": distance}
 	return best
 

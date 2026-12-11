@@ -74,16 +74,17 @@ def write(image, normal, force=False):
     """The import settings of one image; True if the file changed."""
     target = image.with_name(image.name + ".import")
     want = settings(normal)
-    if target.exists() and not force:
+    if target.exists():
         text = old = target.read_text()
+        if "[params]" not in text:
+            text += "\n[params]\n"
         for key, value in want.items():
             text, n = re.subn(rf"(?m)^{re.escape(key)}=.*$", f"{key}={value}", text)
             if not n:
-                break
-        else:
-            if text != old:
-                target.write_text(text)
-            return text != old
+                text = text.replace("[params]", f"[params]\n{key}={value}", 1)
+        if text != old:
+            target.write_text(text)
+        return text != old
     target.write_text(STUB + "".join(f"{k}={v}\n" for k, v in want.items()))
     return True
 
@@ -169,7 +170,7 @@ def prune(prefix):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("glb", nargs="*", type=Path)
-    ap.add_argument("--force", action="store_true", help="write the maps' settings anew (after a rebuild)")
+    ap.add_argument("--force", action="store_true", help="refresh map settings after a rebuild, retaining import identities")
     ap.add_argument("--share", metavar="PREFIX",
                     help="the glbs' images as shared files godot/city/<PREFIX>_<hash>.png (a world's tiles)")
     ap.add_argument("--prune", metavar="PREFIX", help="remove the shared images no glb refers to")
