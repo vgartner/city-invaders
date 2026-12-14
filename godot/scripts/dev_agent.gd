@@ -712,6 +712,8 @@ func _m_audit_streets(p: Dictionary):
 	if g.is_empty():
 		return {"error": "no road graph on this map"}
 	var step: float = float(p.get("step", 2.0))
+	if not is_finite(step) or step <= 0.0:
+		return _err("step must be finite and positive")
 	var max_step: float = float(p.get("max_step", 0.2))     # m between two samples, after the trend
 	var max_dent: float = float(p.get("max_dent", 0.1))
 	var max_grade: float = float(p.get("grade", 0.14))
@@ -731,57 +733,40 @@ func _m_audit_streets(p: Dictionary):
 		for q in pts:
 			name = names.get(Vector2i(roundi(q[0]), roundi(q[1])), name)
 		var lanes: Array = [0.0] if e["oneway"] else [-2.5, 2.5]
-		var prev := {}
-		for k in pts.size() - 1:
-			var a := Vector3(pts[k][0], 0, pts[k][1])
-			var b := Vector3(pts[k + 1][0], 0, pts[k + 1][1])
-			var seg := a.distance_to(b)
-			if seg < 0.01:
-				continue
-			var dir := (b - a) / seg
-			var side := dir.cross(Vector3.UP)
-			var expect_a: float = pts[k][2] if pts[k].size() > 2 else 0.0
-			var expect_b: float = pts[k + 1][2] if pts[k + 1].size() > 2 else 0.0
-			var t := 0.0
-			while t < seg:
-				var c := a + dir * t
-				var y0: float = lerpf(expect_a, expect_b, t / seg)
-				metres += step
-				var hs := []
-				for off in lanes + [lanes[0] - 2.0, lanes[-1] + 2.0]:
-					var r := _street_ray(space, c + side * off, y0)
-					hs.append(r)
-					if off in lanes and r.has("blocked"):
-						_finding(found, totals, "blocked", c + side * off, r["blocked_h"], name, ei, r["blocked"])
-					elif off in lanes and r.is_empty():
-						_finding(found, totals, "hole", c + side * off, 0.0, name, ei, "")
-				var l: Dictionary = hs[hs.size() - 2]
-				var rr: Dictionary = hs[hs.size() - 1]
-				if l.has("y") and rr.has("y"):
-					var w := absf(lanes[-1] - lanes[0]) + 4.0
-					var tilt := absf(float(l["y"]) - float(rr["y"])) / w
-					if tilt > max_tilt:
-						_finding(found, totals, "tilt", c, tilt, name, ei, "")
-				var mid: Dictionary = hs[0]
-				if mid.has("y"):
-					var y: float = mid["y"]
-					if prev.has("y"):
-						var dy: float = y - float(prev["y"])
-						var trend: float = (expect_b - expect_a) / seg * step
-						if absf(dy - trend) > max_step:
-							_finding(found, totals, "step", c, dy, name, ei, "")
-						elif absf(dy) / step > max_grade:
-							_finding(found, totals, "steep", c, dy / step, name, ei, "")
-						if prev.has("py"):
-							var dent: float = float(prev["y"]) - 0.5 * (float(prev["py"]) + y)
-							if absf(dent) > max_dent:
-								_finding(found, totals, "dent", c - dir * step, dent, name, ei, "")
-						prev = {"y": y, "py": prev["y"]}
+		var samples: Array = preload("res://scripts/road_audit.gd").samples(pts, step)
+		if not samples.is_empty():
+			metres += float(samples[-1].distance)
+		for sample: Dictionary in samples:
+			var c: Vector3 = sample.at
+			var side: Vector3 = sample.side
+			var hs := []
+			for off in lanes + [lanes[0] - 2.0, lanes[-1] + 2.0]:
+				var r := _street_ray(space, c + side * off, c.y)
+				hs.append(r)
+				if off in lanes and r.has("blocked"):
+					_finding(found, totals, "blocked", c + side * off, r["blocked_h"], name, ei, r["blocked"])
+				elif off in lanes and r.is_empty():
+					var at: Vector3 = c+side*off
+					var neighbours: Array = []
+					for delta: Vector3 in [Vector3(0.02,0,0.02),Vector3(-0.02,0,0.02),Vector3(0.02,0,-0.02),Vector3(-0.02,0,-0.02)]:
+						neighbours.append(_street_ray(space,at+delta,c.y))
+					if preload("res://scripts/road_audit.gd").supported_edge(neighbours):
+						_finding(found,totals,"precision_edge",at,0.0,name,ei,"centre ray miss; matching ground at four diagonal probes, 2 cm per axis")
 					else:
-						prev = {"y": y}
-				t += step
+						_finding(found, totals, "hole", at, 0.0, name, ei, "")
+			var l: Dictionary = hs[hs.size()-2]
+			var rr: Dictionary = hs[hs.size()-1]
+			if l.has("y") and rr.has("y"):
+				var width: float = absf(lanes[-1]-lanes[0])+4.0
+				var tilt: float = absf(float(l.y)-float(rr.y))/width
+				if tilt > max_tilt:
+					_finding(found, totals, "tilt", c, tilt, name, ei, "")
+			if hs[0].has("y"):
+				sample["height"] = float(hs[0].y)
+		for finding: Dictionary in preload("res://scripts/road_audit.gd").profile(samples, max_step, max_dent, max_grade):
+			_finding(found, totals, finding.kind, finding.at, finding.value, name, ei, "")
 	found.sort_custom(func(x, z): return x["size"] > z["size"])
-	return {"metres": roundi(metres), "edges": g["edges"].size(), "totals": totals,
+	return {"audit_version": 2, "step_m": step, "metres": roundi(metres), "edges": g["edges"].size(), "totals": totals,
 			"findings": found.slice(0, int(p.get("limit", 40)))}
 
 
@@ -855,9 +840,11 @@ func _finding(found: Array, totals: Dictionary, kind: String, at: Vector3, size:
 	totals[kind] = int(totals.get(kind, 0)) + 1
 	for f in found:
 		if f["kind"] == kind and Vector2(f["pos"][0], f["pos"][2]).distance_to(Vector2(at.x, at.z)) < 6.0:
-			f["size"] = maxf(f["size"], absf(size))
+			if absf(size) > float(f["size"]):
+				f.merge({"size":absf(size), "signed":size, "pos":_v(at),
+					"pos_exact":[at.x,at.y,at.z], "street":street, "edge":edge, "what":what}, true)
 			return
-	found.append({"kind": kind, "pos": _v(at), "size": snappedf(absf(size), 0.01), "signed": snappedf(size, 0.01),
+	found.append({"kind": kind, "pos": _v(at), "pos_exact": [at.x,at.y,at.z], "size": absf(size), "signed": size,
 			"street": street, "edge": edge, "what": what})
 
 

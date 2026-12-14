@@ -410,7 +410,14 @@ landmarks on a lane, with the street's name and place; the report goes to
 `maps/<map>/out/street_audit.json` and the exit code is 1 when a lane is
 blocked or has a hole, or when street furniture with a front (`faces`,
 docs/ENTITIES.md) turns its back on the street or stands on a lane. `tools/map/new_city.py` runs it after every build
-(`--no-audit` to skip). Steep findings on streets that really are steep
+(`--no-audit` to skip). Version 2 measures uniform horizontal arc length across input vertices,
+including short endpoint intervals. Steps and dents compare the measured
+surface against the planned road heights; natural grade is reported separately.
+Use the actual sample spacing for slopes and weighted interpolation for dents.
+A narrow ray miss with matching ground at four diagonal 2 cm probes remains
+visible as `precision_edge`; a failed support check stays `hole`.
+Version 1 sample counts and route metres must not be used as a precise baseline.
+Steep findings on streets that really are steep
 (the Centro's hills) are expected; a blocked lane is a hand-placed model to
 move in the map editor or a generator rule to fix.
 
@@ -721,3 +728,22 @@ godot --headless --path godot ../tools/bench/test_road_path.tscn
 A rebuild refreshes texture compression settings in place, including with
 `--force`: existing texture UIDs, cache paths and dependencies must survive.
 Finish the rebuild before running the Godot import.
+
+Generated map scenes with a sibling road graph, and their `_collision` scenes,
+are imported with `meshes/force_disable_compression=true`. Independent vertex
+quantization otherwise shifts adjacent materials by different amounts, opening
+physical cracks despite matching coordinates in the source GLB. This preserves
+source positions and triangle budgets; PBR textures stay GPU-compressed. The
+navigation stamp includes the surface-precision version, so old compressed-
+geometry bakes are rebuilt once, including in packaged games. Run
+`texture_imports.py` and then Godot import on existing checkouts to apply it.
+
+Regression checks:
+
+```bash
+godot --headless --path godot ../tools/bench/test_road_audit.tscn
+godot --headless --path godot ../tools/bench/test_map_surface.tscn
+```
+
+The second check casts 6,561 physics rays across the actual imported Maua
+asphalt seam. It requires the generated Mercado scene and its textures imported.

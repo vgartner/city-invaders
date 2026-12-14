@@ -1935,13 +1935,18 @@ func _place_pickups() -> void:
 ## Only where it can be walked to: `reach` gives the walkable spot within so
 ## many metres of a point, or Vector3.INF. With `frame_ms` the work stops for
 ## a frame whenever it has taken that long (a tile coming in mid-game).
+## `alive` cancels tile-owned work before touching a region after a yield.
 func pickups_for(map: RID, id: String, area: Rect2, share: float, fixed_spots: Array, area_places: Array,
-		edits: Dictionary, point: Callable, reach: Callable, frame_ms := 0.0) -> Array:
+		edits: Dictionary, point: Callable, reach: Callable, frame_ms := 0.0, alive := Callable()) -> Array:
+	if alive.is_valid() and not alive.call():
+		return []
 	var out := []
 	var t0 := Time.get_ticks_usec()
 	for lp in fixed_spots:
 		if frame_ms > 0.0 and (Time.get_ticks_usec() - t0) / 1000.0 > frame_ms:
 			await get_tree().process_frame
+			if alive.is_valid() and not alive.call():
+				return []
 			t0 = Time.get_ticks_usec()
 		var at: Vector3 = reach.call(lp[1], 8.0)
 		if at == Vector3.INF:
@@ -1960,6 +1965,8 @@ func pickups_for(map: RID, id: String, area: Rect2, share: float, fixed_spots: A
 			tries += 1
 			if frame_ms > 0.0 and (Time.get_ticks_usec() - t0) / 1000.0 > frame_ms:
 				await get_tree().process_frame
+				if alive.is_valid() and not alive.call():
+					return []
 				t0 = Time.get_ticks_usec()
 			var pos: Vector3 = point.call()
 			if not inner.has_point(Vector2(pos.x, pos.z)) or pos.distance_to(spawn_point) < 8:

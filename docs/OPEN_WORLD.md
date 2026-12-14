@@ -709,3 +709,21 @@ edge costs, endpoints or one-way flags must explicitly call
 routing rules, including consideration of retained tile edges: respecting
 closed streets in shortest-distance searches remains a separate behaviour
 change. There are at most 32 cached target tables per graph.
+
+### Cancelling pickup placement when a tile leaves
+
+Pickup placement yields to keep its frame budget. Each invocation now belongs
+to the concrete tile root instance: an optional `alive` callable is checked
+at entry and immediately after each yield in `main.pickups_for`. If that root
+left or was replaced, it returns without querying its freed navigation region.
+A top-up is marked complete only after the task finishes for the same root.
+This also covers fast travel while initial or additional pickups are pending.
+
+For a streaming smoke test, keep physics active: freeze only the test player's
+physics callback, move it to the next tile, wait for that tile and collision,
+then restore its callback and walk. Design mode pauses the scene and restores
+the previous player location on exit, so it is unsuitable as a streaming
+freeze immediately followed by a ground walk.
+
+Navigation cache stamps include the city-surface precision version. A cache
+baked from quantized coordinates is refreshed on first load after this update.

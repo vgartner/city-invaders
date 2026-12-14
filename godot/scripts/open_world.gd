@@ -1057,7 +1057,7 @@ func _nav_path(id: String) -> String:
 ## a package's files have none, so there it is what the tile's data files
 ## hold (the scenes can't be read there, and a rebuilt tile's data differ).
 func _nav_stamp(id: String, nm: NavigationMesh) -> String:
-	var parts := []
+	var parts := ["city-surfaces:full-precision-v1"]
 	if from_sources():
 		for f in [_glb(id), _col(id), "res://city/%s.props.json" % id, "res://city/%s.landmarks.json" % id,
 				"res://city/%s.spawn.json" % id]:
@@ -1561,16 +1561,24 @@ func _fill(id: String, t: Dictionary) -> void:
 	_more_pickups(id, t, root, rid)
 
 
+## Async tile work belongs to one concrete tile instance, not just its id.
+func _tile_root_matches(id: String, instance_id: int) -> bool:
+	var tile: Dictionary = tiles.get(id,{})
+	var root: Node = tile.get("node")
+	return tile.get("state", "") == "in" and is_instance_valid(root) and not root.is_queued_for_deletion() and root.get_instance_id() == instance_id
+
+
 ## Server: the rest of the scattered pickups for a tile topped up (_fill).
 func _more_pickups(id: String, t: Dictionary, root: Node3D, rid: RID) -> void:
 	if t.get("pickups_full", false):
 		return                                  # it has them all already (this round: also after it left and came back)
-	t["pickups_full"] = true
+	var instance_id := root.get_instance_id()
 	var reach := func(at: Vector3, _max_m: float) -> Vector3: return at     # a point of the tile's own mesh
 	var more: Array = await main.pickups_for(main.get_world_3d().navigation_map, id, t["rect"], 1.0 - TILE_PICKUPS, [], [], {},
-			func(): return NavigationServer3D.region_get_random_point(rid, 1, true), reach, BRING_MS)
+			func(): return NavigationServer3D.region_get_random_point(rid, 1, true), reach, BRING_MS, func(): return _tile_root_matches(id, instance_id))
 	if not is_instance_valid(root) or t["node"] != root:
 		return
+	t["pickups_full"] = true
 	var n0: int = t["pickups"].size()
 	t["pickups"].append_array(more)
 	for k in range(n0, t["pickups"].size()):
@@ -1626,9 +1634,10 @@ func _pickups_in(id: String, t: Dictionary, root: Node3D, rid: RID, share: float
 			if q.distance_to(at) < 1.2:
 				return at
 			return q if Vector2(q.x - at.x, q.z - at.z).length() <= max_m and absf(q.y - at.y) <= 3.0 else Vector3.INF
+		var instance_id := root.get_instance_id()
 		var t0 := Time.get_ticks_usec()
 		var found: Array = await main.pickups_for(map, id, t["rect"], share, t.get("fixed_pickups", []), t["places"],
-				Edits.read(id), func(): return NavigationServer3D.region_get_random_point(rid, 1, true), reach, BRING_MS)
+				Edits.read(id), func(): return NavigationServer3D.region_get_random_point(rid, 1, true), reach, BRING_MS, func(): return _tile_root_matches(id, instance_id))
 		if not is_instance_valid(root) or t["node"] != root:
 			return
 		t["pickups"] = found

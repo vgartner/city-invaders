@@ -23,6 +23,9 @@ repository. This writes those settings before Godot makes its own:
   (<tile>_<n>.png) are removed. A glb that already refers to its images gets
   their settings written. `--prune <prefix>` removes the shared images no
   glb in godot/city refers to any more.
+- **Generated map meshes**: maps with a sibling road graph and their
+  collision scenes keep full-precision vertices, so material boundaries
+  remain watertight after import. This does not change texture compression.
 - **Models**: the textures listed in tools/build/texture_imports.json with their
   use (colour, normal map, data), made by tools/build/texture_usage.gd from
   the models' materials. Only with no glb given. Images a model does not
@@ -87,6 +90,30 @@ def write(image, normal, force=False):
         return text != old
     target.write_text(STUB + "".join(f"{k}={v}\n" for k, v in want.items()))
     return True
+
+
+def city_mesh_import(glb):
+    """Keep adjoining generated surfaces at their shared source coordinates.
+
+    Per-mesh vertex quantization uses separate bounding boxes and can open
+    cracks between asphalt materials. Texture compression remains enabled.
+    """
+    glb = Path(glb)
+    map_id = glb.stem.removesuffix("_collision")
+    if not glb.with_name(map_id + ".roads.json").exists():
+        return False
+    target = glb.with_name(glb.name + ".import")
+    old = target.read_text() if target.exists() else ''
+    text = old or '[remap]\nimporter="scene"\ntype="PackedScene"\n\n[params]\n'
+    key = "meshes/force_disable_compression"
+    text, count = re.subn(rf"(?m)^{re.escape(key)}=.*$", key + "=true", text)
+    if not count:
+        if "[params]" not in text:
+            text += "\n[params]\n"
+        text = text.replace("[params]", "[params]\n" + key + "=true", 1)
+    if text != old:
+        target.write_text(text)
+    return text != old
 
 
 def _doc(glb):
@@ -180,6 +207,8 @@ def main():
         if not a.glb:
             return
     for glb in a.glb or sorted(CITY.glob("*.glb")):
+        if city_mesh_import(glb):
+            print(f"{glb.name}: full-precision city vertices enabled")
         if a.share:
             n, files, changed = share(glb, a.share, a.force)
             print(f"{glb.name}: {n} images shared as {a.share}_*.png, {files} new, "

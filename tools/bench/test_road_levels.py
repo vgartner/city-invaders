@@ -104,6 +104,21 @@ class RoadTests(unittest.TestCase):
         self.assertTrue(allowed.covers(body));self.assertFalse(road.buffer(.2).intersects(body))
         self.assertLess(math.hypot(x,y),25)
 
+    def test_generated_map_import_keeps_full_precision_only_for_map_meshes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            (folder/'city.roads.json').write_text('{}')
+            for name in ('city','city_collision'):
+                glb=folder/(name+'.glb')
+                target=Path(str(glb)+'.import')
+                target.write_text('[remap]\nuid="uid://keep"\n[params]\nmeshes/force_disable_compression=false\n')
+                self.assertTrue(texture_imports.city_mesh_import(glb))
+                self.assertIn('uid="uid://keep"',target.read_text())
+                self.assertIn('meshes/force_disable_compression=true',target.read_text())
+                self.assertFalse(texture_imports.city_mesh_import(glb))
+            self.assertFalse(texture_imports.city_mesh_import(folder/'car.glb'))
+            self.assertFalse((folder/'car.glb.import').exists())
+
     def test_rebuild_texture_settings_preserve_import_identity(self):
         with tempfile.TemporaryDirectory() as tmp:
             image=Path(tmp)/'map.png'

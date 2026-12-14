@@ -25,6 +25,7 @@ Clients:
 | `mark from to base top` / `clear` | outline a wall (used by `pick_building`) |
 | `hold_keys actions seconds` | hold game actions (`forward`, `right`, `jump`, ...) through the real input path |
 | `tap action` | press an action once (`use`, `reload`, `weapon_3`, `design`) |
+| `audit_streets step=2 limit=40` | versioned road-surface audit: uniform arc-length samples, real route metres, residual steps/dents, actual grade, cross-slope, holes and blocked lanes |
 | `audit_ground tolerance` | vehicles, pedestrians, robots standing off the street (sunk or floating) |
 | `errors limit` | this game's latest script errors: those in the log file as it started, then every one as it happens (the log file itself, `user://logs/godot.log`, belongs to whichever game of the project started last - with two games open it is not this game's) |
 | `inspect id` | an NPC's AI state, goal, navigation and automatic diagnoses |
@@ -35,6 +36,20 @@ Clients:
 | `kill_enemies`, `set_director enabled phase`, `set_god enabled`, `set_sun` | test helpers (`set_sun` takes the light from the clock until `main.set_hour`) |
 | `say text seconds` | a message to the player, on screen |
 | `eval expr` | evaluate a GDScript expression with `main`, `player`, `tree`, `nav`, `map` bound; `main.load_times` is how long each step of loading the map took |
+
+`audit_streets` returns `audit_version: 2` and `step_m`. Sampling continues
+across graph vertices and includes each edge's endpoint, so adding vertices
+does not change the tested positions. The short final interval uses its real
+length. Steps are changes in measured-minus-planned height; dents use a
+weighted interpolation of that residual. Grade remains the measured rise over
+actual distance, including on natural hills. A missing surface breaks profile
+continuity. Invalid, zero or negative steps are rejected. `pos_exact` preserves unrounded coordinates for reproduction, and a grouped
+finding keeps the unrounded magnitude, signed value and location of its strongest sample. An empty
+ray is checked at the four corners of a 4 cm square: matching, unobstructed
+heights classify it as `precision_edge`, not a confirmed hole. The raw miss
+remains reported and breaks profile continuity; no centre height is invented.
+A missing corner or a height discontinuity retains `hole`. Version 1 counts
+are not directly comparable; rerun with version 2 before changing terrain.
 
 ## Talking to the assistant from the game
 
