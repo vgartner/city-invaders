@@ -65,7 +65,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 
     llmBaseUrl: str(env, "LLM_BASE_URL", "https://openrouter.ai/api/v1").replace(/\/+$/, ""),
     llmApiKey: str(env, "LLM_API_KEY", ""),
-    bahModel: str(env, "BAH_MODEL", "openai/gpt-4o-mini"),
+    bahModel: str(env, "BAH_MODEL", "openai/gpt-6-luna"),
     bahMaxOutputTokens: int(env, "BAH_MAX_OUTPUT_TOKENS", 400),
     bahHistoryTurns: int(env, "BAH_HISTORY_TURNS", 12),
     bahMessageMaxChars: int(env, "BAH_MESSAGE_MAX_CHARS", 500),

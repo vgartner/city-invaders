@@ -244,8 +244,8 @@ See `.env.example` for the full annotated list.
 | `ADMIN_TOKEN` | (required, ≥ 24 chars) | admin REST + MCP bearer token |
 | `LLM_BASE_URL` | `https://openrouter.ai/api/v1` | OpenAI-compatible chat endpoint |
 | `LLM_API_KEY` | empty | its API key; empty disables chat (503) |
-| `BAH_MODEL` | `openai/gpt-4o-mini` | model (OpenRouter slug `provider/model`) |
-| `BAH_MAX_OUTPUT_TOKENS` | 400 | max tokens per reply |
+| `BAH_MODEL` | `openai/gpt-6-luna` | model (OpenRouter slug `provider/model`) |
+| `BAH_MAX_OUTPUT_TOKENS` | 400 | max tokens per reply; GPT-6 models get 2000 more for their thinking (`outputSettings` in `src/bah.ts`) |
 | `BAH_HISTORY_TURNS` | 12 | exchanges of history sent to the model |
 | `BAH_MESSAGE_MAX_CHARS` | 500 | max player message length |
 | `BAH_DAILY_TOKEN_BUDGET` | 2000000 | per UTC day, all players; 0 = unlimited |
