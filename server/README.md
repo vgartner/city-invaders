@@ -33,7 +33,7 @@ game (Godot) ──HTTPS + X-Game-Key──┐
 | `src/ratelimit.ts` | in-memory sliding-window limiter |
 | `src/routes/*.ts` | `bah`, `feedback`, `mods` (public + admin) |
 | `src/mcp.ts` | MCP tools and the `/mcp` endpoint |
-| `knowledge/` | copies of `docs/GAMEPLAY.md` and the tablet FAQ, baked into the image |
+| `knowledge/` | copies of the player guides and the tablet FAQ of the newest release, baked into the image |
 | `infra/city-invaders.yml` | compose extension for the VGData server |
 | `infra/vhost.d/…` | nginx-proxy per-host settings (upload size) |
 | `test/routes.test.ts` | route tests (`node:test`, fake LLM, temp data dir) |
@@ -54,13 +54,14 @@ Design notes:
 
 ## Refreshing Bah's knowledge
 
-The image is self-contained: `knowledge/GAMEPLAY.md` and `knowledge/bah_faq.json` are copies of
-`docs/GAMEPLAY.md` and `godot/assets/rio_grande_do_sul/gadgets/tablet/bah_faq.json`. After the docs
-change, refresh the copies (from the repository root) and redeploy:
+The image is self-contained: the files in `knowledge/` are copies of `docs/GAMEPLAY.md`,
+`docs/MODDING.md` and `godot/assets/rio_grande_do_sul/gadgets/tablet/bah_faq.json`.
+`deploy-city-invaders.sh` refreshes them on every run, from the **newest release tag** (`v*`) and not
+from the working tree: `main` may already describe features that no player has yet. So after a
+release is tagged, deploy again. To take the guides from somewhere else:
 
 ```bash
-cp docs/GAMEPLAY.md server/knowledge/GAMEPLAY.md
-cp godot/assets/rio_grande_do_sul/gadgets/tablet/bah_faq.json server/knowledge/bah_faq.json
+GUIDE_REF=main ./deploy-city-invaders.sh
 ```
 
 `BAH_GAMEPLAY_PATH` / `BAH_FAQ_PATH` can point elsewhere (e.g. a bind-mounted file) without a rebuild;

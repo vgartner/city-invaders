@@ -19,9 +19,9 @@ part of the city. Solo or online co-op.
 5. Protect the people - this is part of every phase, not a side job: every
    two lost add a robot to the goal (and on hard, losing 30% loses the
    phase). The **Coletores** (URB-C4, no gun) are the robots that take them:
-   one grabs a lone person into the glass capsule on its back and waits for
-   a transport ship to carry them to a **people container**. Bring a
-   Coletor down before the ship comes and the person runs free (+250);
+   one grabs a lone person into the glass capsule on its back and carries
+   them on foot to a **people container**. Bring a Coletor down on its way
+   and the person runs free (+250);
    open a container (E) to let everyone out (+100 each); three containers
    taken by the mothership and the round starts over. When a player asks
    what a phase needs, the Coletores and the containers belong in the
@@ -50,7 +50,6 @@ phase. Imported cities appear there automatically (`godot/city/maps.json`).
 | `centro` | Centro Histórico: Praça da Alfândega, Sulacap, Farmácias São João, Cine Imperial (400 x 375 m) | Phase 2, goal 30 robots and 4 mechs, exit to the north |
 | `mercado` | Mercado Público and Paço Municipal (460 x 225 m) | Phase 3, goal 30 robots and 5 mechs |
 | `poa` | the whole Centro in one map (500 x 590 m, heavy) | free play |
-| `lajeado` | Centro of Lajeado (300 x 300 m) | free play |
 
 Each phase also hides the robots' **relay antenna** on a high rooftop: while
 it stands, dropships come sooner (`Director.reinforce` 0.6). Only a drone you
@@ -76,6 +75,7 @@ over bicycles, motorbikes and horses (their riders are thrown off).
 | Mouse, left button | look, shoot; wheel switches weapons |
 | 1 2 3 4 | pistol, machine gun, .38 revolver, 12-gauge shotgun |
 | 5 6 7 | laço, espeto, mech cannon (once you have them) |
+| Q / Z | throw a grenade / switch between Bergamota and Porongo |
 | T | the tablet (GPS, radio, Bah, TchêTube, parts) |
 | O | information glasses on / off (once you have them) |
 | R | reload |
@@ -85,13 +85,14 @@ over bicycles, motorbikes and horses (their riders are thrown off).
 | E | enter / leave a vehicle (car, bus, tanker, motorbike, bicycle, horse; the mouse turns the camera around it and up / down); at a shop's door: go in; at a repair shop's counter: trade; at a people container: let everyone out |
 | F2 | design mode (solo): the world freezes and the map editor opens - fly with WASD, turn with the arrow keys or a right-button drag, the wheel flies forward; click picks what is under the cursor, Shift+click adds more; Esc stops placing, clears the selection, then asks to leave |
 | M | sound on / off |
-| Esc | pause menu: resume, restart the round, Settings (controls, sound, friendly fire, steering - also on the title screen), **Report a problem or an idea**, main menu |
+| Esc | pause menu: resume, restart the round, Settings (controls, sound, friendly fire, steering, graphics, resolution - also on the title screen), **Report a problem or an idea**, main menu |
 
 Driving: W / S throttle and brake (reverse), A / D steer, Space handbrake.
 Running over a person costs points; robots take ram damage (several hits).
 Motor vehicles have their own health (shown next to the speed): while you
 drive, shots hit the vehicle, not you. A vehicle shot to pieces explodes,
-and whoever is inside burns.
+and whoever is inside burns. Destroyed vehicles cannot be entered. The server
+only attaches a player after the vehicle has actually accepted driver ownership.
 Street furniture goes over by weight and speed (`Props.CRUSH`): a motorbike
 knocks over bins and crates, a car benches, barrels and planters (and lamps
 and signals when fast), a truck, bus or the harvester almost anything,
@@ -102,16 +103,19 @@ you takes the shot.
 
 A combine harvester from the interior, armoured with welded plates, waits on
 a street near the start of every phase. Its spinning reel shreds any robot it
-catches, and its driver takes a quarter of the damage.
+runs into, and any robot or swarm drone standing against the blades in
+front is cut too, 150 a second, even with the harvester standing still;
+its driver takes a quarter of the damage.
 Its unloading auger is a corn cannon: click fires corn cobs where the
-crosshair points (a yellow ring marks where they land; the mouse tilts the
-camera to aim nearer or further).
+crosshair points (a yellow ring marks where they land). The camera looks
+over the cab's left shoulder, by the auger: the mouse turns the aim and
+raises or lowers it, up to drones in the sky.
 
 ## Studio (title screen)
 
 **Studio** on the title screen works on whole cities: the list of cities and
 their phases (area, buildings, films, edits folder), **Import a new city**
-(place, menu name, map size, phases - runs `tools/new_city.py`),
+(place, menu name, map size, phases - runs `tools/map/new_city.py`),
 **Rebuild this phase** (map pipeline + Godot import) and **Edit this phase**,
 which opens it without robots, already in design mode.
 
@@ -149,7 +153,7 @@ wheel flies forward and back.
 - **Drag and drop**: press on the selected object and drag - a model placed
   by hand moves over the ground, a wall photo slides on its wall (kept with
   File > Save). Items on the ground and trees are picked like any object.
-- **F1** sends everything selected to Claude as references.
+- **F1** sends everything selected to the AI assistant as references.
 - **Photos on walls**: click a building, *Put a photo on this wall...*,
   choose any picture - it covers that side of the building at once (no
   rebuild). Click the photo: the inspector slides it along the wall, moves
@@ -192,6 +196,8 @@ Needs an internet connection; everything else works without it.
 - **Report a problem or an idea**: pause menu (Esc). Pick bug / idea /
   other, write what happened, and send a picture of the game as it was when
   you paused. The developers read every one.
+- **Maps** (title screen, in the released game): download the maps that
+  aren't installed yet - each one is checked and ready to play at once.
 - **Mods**: maps changed by other players - placed models, items, bus
   lines, wall photos. Title screen > Mods lists the published ones: Install
   puts one on its map (your own edits are kept and come back with Remove).
@@ -208,6 +214,21 @@ Needs an internet connection; everything else works without it.
 | 12-gauge side-by-side | 2 | 9 pellets per shell, deadly up close |
 
 Weapons and ammo lie on the streets.
+
+### Grenades of the resistance
+
+Two kinds (type `Grenade`, their own group in the editor's palette), up to 4
+of each; one found on the street gives 2. **Q** throws the one picked
+(**Z** switches) along your view in an arc - about 15 m looking straight,
+further looking up; it bounces and rolls, its light blinking faster as the
+fuse runs down.
+
+| Grenade | Fuse | Effect |
+|---|---|---|
+| **Bergamota de Aço** - a segmented steel ball painted orange, a pull ring | 2.2 s | a 6 m blast: robots hurt by how near (up to 200), drones and swarm drones brought down, people (with friendly fire) and players hurt too |
+| **Porongo EMP** - a porongo bound in metal round a recovered URB core | 1.6 s | a blue 9 m pulse: robots stand dead still and do not shoot for 6 s (a mech 3 s), drones and swarm drones drop |
+
+A repair shop builds a Porongo for a core and a circuit.
 
 ## Pickups
 
@@ -249,7 +270,10 @@ Weapons and ammo lie on the streets.
 - Quero-queros, the bird of Rio Grande do Sul, in pairs on the lawns: come
   within 8 m and they face you with their alarm display, call and feint; come
   within 4 m and both run at you and peck (4 each, robots too) until you are
-  well away from their patch. Gunfire doesn't move them
+  well away from their patch. Gunfire doesn't move them, but they can be
+  hurt: a shot (pistol, punch, a shotgun pellet) wounds one and it flies off
+  low, calling, to another lawn; a second shot, a blast or a car over it
+  kills it (`quero_quero.def.json` holds their numbers)
 - Buses run a round of the map's bus stops (the OSM shelters, nearest-next
   order; shortest way through the street graph, re-entering from the border
   where the graph is cut) and pull up at each for 6 s; people waiting by the stop walk to the rear
@@ -261,6 +285,13 @@ Weapons and ammo lie on the streets.
 - Traffic with drivers: cars, buses, Charrua fuel tankers (explode when shot
   to pieces), Fruki delivery trucks (the big tractor-trailer on avenues), motorcycle couriers, cyclists, horsemen; shoot a vehicle and its
   driver bails out
+- Landmarks of the Centro Histórico (Porto Alegre): the Theatro São Pedro,
+  the Casa de Cultura Mario Quintana, the MARGS, the Memorial do RS, the
+  Chalé da Praça XV, and on Praça da Matriz the Catedral Metropolitana and
+  the Palácio Piratini can be entered - **E at the main entrance**: the doors
+  open once the rooms are ready (a moment), E again outside closes them.
+  The Paço Municipal, the Fonte Talavera and the Praça da Alfândega's
+  monument stand as they are.
 - Shops you go into: every pharmacy, market, bakery, restaurant, bank and
   repair shop that OpenStreetMap knows becomes a storefront with the shop's
   real name. **E at its door takes you inside** (also the shops on the
@@ -281,7 +312,7 @@ Weapons and ammo lie on the streets.
 
 ## The field tablet
 
-T raises the tablet (put away with T). Its screen is drawn with the
+T raises the tablet (put away with T). Until it has been opened once, a line under the crosshair says so; and with robot parts enough to trade (or full pockets) the same line, 10 s a minute, sends you to the tablet's GPS for a repair shop, until you have used one. Its screen is drawn with the
 tablet's own art (`gadgets/tablet/ui/`: the pampa wallpaper, the app
 screens, the map pictograms). The home screen holds eight apps - 1-8, or the
 arrows and Enter: GPS (the street map around you with robots, Coletores,
@@ -313,8 +344,10 @@ shop), O on / off: robots and drones nearby are bracketed with their distance
 (through walls), a Coletor carrying someone in orange, antennas within 260 m,
 parts on the ground. They run 150 s on a charge; a drone battery refills them.
 
-A downed mech drops its **arm cannon** (key 7 once picked up): three heavy
-shells a magazine that burst where they land, hitting every robot around,
+A robot comes apart first and then its parts fall to the ground (a mech
+once it has toppled). A downed mech drops its **arm cannon** (key 7 once picked up): three
+missiles a magazine - you see each fly to where you aimed, like the
+mech's own - that burst where they land, hitting every robot around,
 leaving craters on walls and wrecking the shops nearby.
 
 The pockets hold 4 parts; a **mala de garupa** (the striped gaúcho saddle
@@ -351,7 +384,7 @@ round); all values are in `scripts/difficulty.gd`.
 
 | | Easy (as the game first played) | Medium (default) | Hard |
 |---|---|---|---|
-| Trooper / mech / drone / commander health | 60 / 360 / 30 / 900 | 100 / 700 / 45 / 1500 | 140 / 1100 / 60 / 2200 |
+| Trooper / mech / drone / commander health | 60 / 470 / 30 / 900 | 100 / 910 / 45 / 1500 | 140 / 1430 / 60 / 2200 |
 | Damage per hit (trooper / mech) | 5 / 10 | 8 / 14 | 11 / 18 |
 | Time between their shots, best accuracy, sight | 1.8 s, 60%, 35 m | 1.4 s, 80%, 40 m | 1.1 s, 90%, 50 m |
 | Robots at once per player, rest between waves | 8, 25 s | 12, 18 s | 16, 12 s |
@@ -367,17 +400,19 @@ reactor at the back doubles it; a trooper's head takes double, its legs 70%.
 
 ## The enemy
 
-- Mech cannon: every ~12 s a mech in a fight fires a heavy shell at its
-  target - a 4 m blast that kills people and hurts players (35); a wall in
-  the way gets a scorched crater and a pile of rubble on the ground below.
+- Mech cannon: every ~12 s a mech in a fight fires a missile at its target
+  - you see it coming (a smoke trail, the motor's glow, ~45 m/s) and it
+  bursts where you were when it was fired, so running off dodges it: a 4 m
+  blast that kills people and hurts players (35); a wall in the way gets a
+  scorched crater and a pile of rubble on the ground below.
 
 - URB-C4 Coletor: no gun; it runs down a civilian on their own (nobody
   within 8 m) and stows them in the glass capsule on its back (you see them
-  in it, as a grey figure). It carries them to an open spot 25-80 m off and waits there for a
-  transport ship, which takes them up its beam and down into a **people
-  container**. Bring it down before the ship arrives
-  and they run free (+250). With no container on the map it makes for a
-  map edge instead. 1 / 1 / 2 on the prowl by difficulty.
+  in it, as a grey figure). It carries them on foot to the nearest **people
+  container** with room and puts them in, then goes hunting again; no ship
+  comes for each captive, only the mothership for a full container. Bring
+  it down on its way and they run free (+250). With no container on the map
+  it makes for a map edge instead. 1 / 1 / 2 on the prowl by difficulty.
 - People containers (2 / 2 / 3 by difficulty, seen through the information
   glasses): the mothership brings each one at the start and sets it down on
   a square or wide pavement as far from every player as the map allows
@@ -392,9 +427,21 @@ reactor at the back doubles it; a trooper's head takes double, its legs 70%.
   -300 and -50 a person, and the mothership brings an empty one, again far
   from the players.
   Three containers taken and the round starts over.
-- URB-S2 Enxame: 6-10 small kamikaze drones circling a player; every 1.6 s
-  one blinks and dives, blowing up on contact (18 to a player, 40 to anyone
-  else within 3 m). One shot each. A swarm every 150 / 110 / 75 s.
+- URB-S2 Enxame: small drones hunting a player, 4-6 / 6-8 / 8-12 by level
+  (easy / medium / hard; two more for each extra player). A third are
+  kamikazes circling close: now and then one blinks and dives at where you
+  were when it began to blink - step aside and it misses - blowing up
+  there (6 / 9 / 12 to a player, 40 to anyone else within 2.8 m), one every
+  3.2 / 2.6 / 2.0 s. The rest are gunners higher up and further out: a red
+  glint, then a small bolt (2 / 2 / 3) when they can see you - an awning or
+  a corner is cover. With the kamikazes gone a gunner turns kamikaze now
+  and then. One shot each; a destroyed drone immediately stops blocking
+  later shots. Each drone awards 40 points; clearing the group counts once
+  toward the phase. Cannon splash hits individual drones too. Orbiting drones
+  slide/climb along walls; dives burst on first wall/roof contact. Walls and
+  roofs block their gunfire and blast damage. A swarm every 150 / 110 / 75 s. Standing in the
+  open without a pala and not shooting back: alive after a minute on easy,
+  about 30 s on medium (a minute when you keep moving), 12-20 s on hard.
 
 - URB-07 troopers: patrol, hunt civilians, fan out around players; with nobody
   in sight they fire into occupied cars nearby and chase the driver who bails
@@ -408,3 +455,26 @@ reactor at the back doubles it; a trooper's head takes double, its legs 70%.
 City Invaders is made by **Vilson Cristiano Gärtner** and is open source.
 Contact: vilson@gartner.net.br (players may be given this address when
 they ask how to reach him).
+
+## Graphics settings
+
+Settings > **Graphics** (LOW / MEDIUM / HIGH: which screen effects run),
+**Ambient occlusion** on / off (soft shadows in corners; about a quarter of
+the frame on a large screen) and **Resolution**: AUTO starts from the
+screen's size (about 6 million pixels drawn: a large screen a little under
+60 %, a 1080p one at full size), lowers it when the frame rate drops - and
+only keeps a step down that really brought frames back - and raises it again
+when there is room; 100 % draws every pixel; 85 / 67 / 50 % draw it
+smaller and scale it up to the screen (MetalFX on a Mac, FSR elsewhere) -
+on a large screen (4K, ultrawide, a Retina display) 67 % roughly doubles the
+frame rate with hardly a visible difference.
+
+
+### Controlled drone gun feedback
+
+The controlled drone's light gun shows a brief green energy tracer on every
+shot, from below/right of its camera to the first hit surface (or the 150 m
+hitscan endpoint on a miss). The server broadcasts the resolved endpoint so
+all peers see one shot; walls stop the ray. Existing impact particles, 5 damage,
+0.15 s interval, spread and battery rules are unchanged. The tracer lasts 0.10 s
+and has no collision or dynamic light.

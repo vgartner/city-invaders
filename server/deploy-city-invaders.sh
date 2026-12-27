@@ -13,6 +13,8 @@
 #   6. smoke test through the public URL
 #
 # Run from server/:  ./deploy-city-invaders.sh
+#   GUIDE_REF=main ./deploy-city-invaders.sh   Bah's guides from another tag or branch
+#   (default: the newest release tag)
 # Never: down, --remove-orphans, prune (other projects share this compose project).
 # =============================================================================
 set -euo pipefail
@@ -34,9 +36,15 @@ cd "$(dirname "$0")"
 GAME_KEY=$(python3 -c "import json;print(json.load(open('../godot/assets/online.json'))['game_key'])")
 [ -n "$GAME_KEY" ] || err "no game_key in godot/assets/online.json"
 
-log "Bah's knowledge: the player guides and the tablet FAQ from the repository"
-cp ../docs/GAMEPLAY.md ../docs/MODDING.md knowledge/
-cp ../godot/assets/rio_grande_do_sul/gadgets/tablet/bah_faq.json knowledge/
+# Bah answers players of the released game, so her guides come from the newest
+# release tag: main may already describe features nobody has yet.
+GUIDE_REF="${GUIDE_REF:-$(git describe --tags --abbrev=0 --match 'v[0-9]*')}"
+log "Bah's knowledge: the player guides and the tablet FAQ of $GUIDE_REF"
+for f in docs/GAMEPLAY.md docs/MODDING.md godot/assets/rio_grande_do_sul/gadgets/tablet/bah_faq.json; do
+  out="knowledge/$(basename "$f")"
+  git show "$GUIDE_REF:$f" > "$out.tmp" && [ -s "$out.tmp" ] || { rm -f "$out.tmp"; err "$f not found in $GUIDE_REF"; }
+  mv "$out.tmp" "$out"
+done
 
 log "Checking the shared infrastructure on the server..."
 ssh "$SERVER" "set -e
